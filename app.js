@@ -44,7 +44,7 @@ repair:{title:"Perbaiki PDF",desc:"Coba pulihkan struktur PDF yang rusak agar da
 "csv-xlsx":{title:"CSV ke Excel",desc:"Konversi CSV menjadi workbook XLSX.",accept:".csv,.txt",group:"Excel"},
 "xlsx-merge":{title:"Gabungkan Excel",desc:"Satukan beberapa workbook, setiap sheet menjadi tab terpisah.",accept:".xlsx,.xls",multiple:true,min:2,group:"Excel"},
 "pptx-txt":{title:"PowerPoint ke TXT",desc:"Ekstrak teks dari slide PPTX menjadi satu file teks.",accept:".pptx",group:"PowerPoint"},
-"pptx-docx":{title:"PowerPoint ke Word",desc:"Ekstrak teks setiap slide PPTX menjadi dokumen Word yang dapat diedit. Desain dan media slide tidak direkonstruksi.",accept:".pptx",group:"Word"},
+"pptx-docx":{title:"PowerPoint ke Word",desc:"Teks dapat diedit; gambar dipertahankan sebagai objek Word yang dapat dipindahkan.",accept:".pptx",group:"Word"},
 "image-convert":{title:"Konversi gambar",desc:"Ubah gambar menjadi JPG, PNG, atau WebP.",accept:".jpg,.jpeg,.png,.webp",multiple:true,custom:"image",group:"Gambar"},
  "heic-jpeg":{title:"HEIC ke JPEG",desc:"Konversi foto HEIC/HEIF dari iPhone atau iPad menjadi JPEG kualitas maksimum.",accept:".heic,.heif",multiple:true,group:"Gambar"},
  "webp-jpeg":{title:"WebP ke JPEG",desc:"Konversi gambar WebP menjadi JPEG kualitas maksimum dengan dimensi piksel asli.",accept:".webp",multiple:true,group:"Gambar"},
@@ -147,6 +147,62 @@ z.file("[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8" standalone="y
 z.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
 z.file("word/document.xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+paragraphs+'<w:sectPr/></w:body></w:document>');
 return z.generateAsync({type:"blob"});
+}
+
+
+async function pptxToDocxZip(pptxZip,slidePaths){
+ const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+ const norm=p=>{const a=[];for(const part of p.replace(/\\/g,"/").split("/")){if(!part||part===".")continue;if(part==="..")a.pop();else a.push(part);}return a.join("/");};
+ const mimeByExt={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",gif:"image/gif",bmp:"image/bmp",tif:"image/tiff",tiff:"image/tiff",emf:"image/x-emf",wmf:"image/x-wmf",svg:"image/svg+xml"};
+ const media=[],rels=[],contentTypes=new Map(),body=[];let relNo=1,docPr=1;
+ let pageW=9144000,pageH=11887200;
+ const pres=pptxZip.file("ppt/presentation.xml");
+ if(pres){const pd=new DOMParser().parseFromString(await pres.async("text"),"application/xml"),sz=pd.getElementsByTagName("p:sldSz")[0];if(sz){pageW=Number(sz.getAttribute("cx"))||pageW;pageH=Number(sz.getAttribute("cy"))||pageH;}}
+ const paraFrom=p=>{
+  const runs=[];
+  for(const child of [...p.children]){
+   if(child.localName==="r"||child.localName==="fld"){
+    const t=[...child.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/main","t")].map(n=>n.textContent||"").join("");
+    if(t)runs.push('<w:r><w:t xml:space="preserve">'+esc(t)+'</w:t></w:r>');
+   }else if(child.localName==="br")runs.push("<w:r><w:br/></w:r>");
+  }
+  if(!runs.length){const t=[...p.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/main","t")].map(n=>n.textContent||"").join("");if(t)runs.push('<w:r><w:t xml:space="preserve">'+esc(t)+'</w:t></w:r>');}
+  return "<w:p>"+runs.join("")+"</w:p>";
+ };
+ for(let si=0;si<slidePaths.length;si++){
+  const path=slidePaths[si],xml=await pptxZip.file(path).async("text"),doc=new DOMParser().parseFromString(xml,"application/xml");
+  if(doc.querySelector("parsererror"))throw Error("XML slide "+(si+1)+" tidak valid.");
+  const tree=doc.getElementsByTagName("p:spTree")[0],relPath=path.replace("slides/","slides/_rels/")+".rels",relFile=pptxZip.file(relPath),relMap=new Map();
+  if(relFile){const rd=new DOMParser().parseFromString(await relFile.async("text"),"application/xml");for(const r of [...rd.getElementsByTagName("Relationship")])relMap.set(r.getAttribute("Id"),r.getAttribute("Target"));}
+  body.push('<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Slide '+(si+1)+'</w:t></w:r></w:p>');
+  let hasContent=false;
+  for(const shape of (tree?[...tree.children]:[])){
+   if(shape.localName==="pic"){
+    const blip=shape.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/main","blip")[0],rid=blip?.getAttribute("r:embed"),target=relMap.get(rid);
+    if(!target)continue;
+    const mediaPath=norm("ppt/slides/"+target),source=pptxZip.file(mediaPath);if(!source)continue;
+    const filename=mediaPath.split("/").pop(),extension=(filename.split(".").pop()||"png").toLowerCase(),mime=mimeByExt[extension]||"application/octet-stream";
+    const bytes=await source.async("uint8array"),wordName="image"+relNo+"."+extension,relationshipId="rId"+relNo++;
+    media.push({name:"word/media/"+wordName,bytes});rels.push('<Relationship Id="'+relationshipId+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/'+wordName+'"/>');contentTypes.set(extension,mime);
+    const xfrm=shape.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/main","xfrm")[0],off=xfrm?.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/main","off")[0],size=xfrm?.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/main","ext")[0];
+    const x=Math.max(0,Number(off?.getAttribute("x"))||0),y=Math.max(0,Number(off?.getAttribute("y"))||0),cx=Math.max(914400,Number(size?.getAttribute("cx"))||2743200),cy=Math.max(914400,Number(size?.getAttribute("cy"))||1828800);
+    const anchor='<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="'+docPr+'" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>'+x+'</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>'+y+'</wp:posOffset></wp:positionV><wp:extent cx="'+cx+'" cy="'+cy+'"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="'+docPr+'" name="PowerPoint image '+docPr+'"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="'+docPr+'" name="'+esc(filename)+'"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="'+relationshipId+'"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="'+cx+'" cy="'+cy+'"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor>';
+    body.push('<w:p><w:r><w:drawing>'+anchor+'</w:drawing></w:r></w:p>');docPr++;hasContent=true;
+   }else{
+    const paras=[...shape.getElementsByTagNameNS("http://schemas.openxmlformats.org/drawingml/2006/main","p")];
+    for(const p of paras){const out=paraFrom(p);if(out!=="<w:p></w:p>"){body.push(out);hasContent=true;}}
+   }
+  }
+  if(!hasContent)body.push('<w:p><w:r><w:t>[Slide tanpa teks atau gambar yang dapat diekstrak]</w:t></w:r></w:p>');
+  if(si<slidePaths.length-1)body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+ }
+ const z=new JSZip();
+ z.file("[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+[...contentTypes].map(([e,m])=>'<Default Extension="'+e+'" ContentType="'+m+'"/>').join("")+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+ z.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+ z.file("word/_rels/document.xml.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+rels.join("")+'</Relationships>');
+ z.file("word/document.xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>'+body.join("")+'<w:sectPr><w:pgSz w:w="'+pageW+'" w:h="'+pageH+'"/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>');
+ for(const item of media)z.file(item.name,item.bytes);
+ return z.generateAsync({type:"blob"});
 }
 
 function wordsToGrid(words,pageWidth){
@@ -394,7 +450,7 @@ else if(activeTool==="pdf-xlsx"){const lang=$("#ocr-language").value,scale=+$("#
 else if(activeTool==="xlsx-csv"||activeTool==="xlsx-json"){const wb=sheetBookFile===f&&sheetBook?sheetBook:XLSX.read(await f.arrayBuffer(),{type:"array",cellStyles:false,bookVBA:false}),name=$("#sheet-name").value||wb.SheetNames[0],ws=wb.Sheets[name];if(!ws)throw Error("Sheet tidak ditemukan.");if(activeTool==="xlsx-csv")download(XLSX.utils.sheet_to_csv(ws),name+".csv","text/csv;charset=utf-8");else download(JSON.stringify(XLSX.utils.sheet_to_json(ws,{defval:null}),null,2),name+".json","application/json");say("Sheet "+name+" berhasil diekspor.",true);}
 else if(activeTool==="csv-xlsx"){const wb=XLSX.read(await f.arrayBuffer(),{type:"string"});XLSX.writeFile(wb,f.name.replace(/\.(csv|txt)$/i,"")+".xlsx");say("Workbook Excel berhasil dibuat.",true);}
 else if(activeTool==="xlsx-merge"){const out=XLSX.utils.book_new();for(let i=0;i<selectedFiles.length;i++){await yieldUI();const wb=XLSX.read(await selectedFiles[i].arrayBuffer(),{type:"array",cellStyles:false,bookVBA:false});wb.SheetNames.forEach((n,j)=>{let name=(selectedFiles[i].name.replace(/\.[^.]+$/,"")+"_"+n).slice(0,31),base=name,k=1;while(out.SheetNames.includes(name))name=(base.slice(0,27)+"_"+k++).slice(0,31);XLSX.utils.book_append_sheet(out,XLSX.utils.aoa_to_sheet(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true})),name);});}XLSX.writeFile(out,"merged-workbooks.xlsx");say("Workbook digabungkan menjadi "+out.SheetNames.length+" sheet.",true);}
-else if(activeTool==="pptx-docx"){const zip=await JSZip.loadAsync(f),paths=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1]));if(!paths.length)throw Error("Tidak menemukan slide PPTX.");const sections=[];for(let i=0;i<paths.length;i++){await yieldUI();$("#progress-text").textContent="Membaca slide "+(i+1)+" dari "+paths.length+"…";const xml=await zip.file(paths[i]).async("text"),doc=new DOMParser().parseFromString(xml,"application/xml");if(doc.querySelector("parsererror"))throw Error("Struktur XML slide "+(i+1)+" tidak valid.");const texts=[...doc.getElementsByTagName("a:t")].map(n=>(n.textContent||"").trim()).filter(Boolean);sections.push("SLIDE "+(i+1)+(texts.length?"\n"+texts.join("\n"):"\n[Slide tanpa teks]"));}const blob=await docxZip(sections.join("\n\n"));download(blob,f.name.replace(/\.pptx$/i,"")+".docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document");say("Teks dari "+paths.length+" slide berhasil disusun menjadi dokumen Word. Desain, gambar, animasi, grafik, dan layout tidak direkonstruksi.",true);}
+else if(activeTool==="pptx-docx"){const zip=await JSZip.loadAsync(f),paths=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1]));if(!paths.length)throw Error("Tidak menemukan slide PPTX.");for(let i=0;i<paths.length;i++){await yieldUI();$("#progress-text").textContent="Merekonstruksi slide "+(i+1)+" dari "+paths.length+"…";}const blob=await pptxToDocxZip(zip,paths);download(blob,f.name.replace(/\.pptx$/i,"")+".docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document");say("Berhasil membuat Word dari "+paths.length+" slide. Teks tetap dapat diedit; gambar menjadi objek Word yang dapat dipilih dan dipindahkan. Periksa kembali tata letak elemen kompleks.",true);}
 else if(activeTool==="pptx-txt"){const zip=await JSZip.loadAsync(f),paths=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1]));if(!paths.length)throw Error("Tidak menemukan slide PPTX.");const lines=[];for(let i=0;i<paths.length;i++){const xml=await zip.file(paths[i]).async("text"),doc=new DOMParser().parseFromString(xml,"application/xml"),texts=[...doc.getElementsByTagName("a:t")].map(n=>n.textContent).filter(Boolean);lines.push("SLIDE "+(i+1)+"\n"+texts.join("\n"));}download(lines.join("\n\n"),f.name.replace(/\.pptx$/i,"")+".txt","text/plain;charset=utf-8");say("Teks dari "+paths.length+" slide berhasil diekstrak.",true);}
 else if(activeTool==="image-convert"){const fmt=$("#image-output").value,q=+$("#image-quality").value,zip=new JSZip();for(const file of selectedFiles){await yieldUI();const url=URL.createObjectURL(file);try{const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error("Gambar tidak dapat dibaca: "+file.name));im.src=url;}),pixels=img.naturalWidth*img.naturalHeight;if(pixels>32000000)throw Error("Resolusi gambar "+file.name+" terlalu besar (maksimum 32 megapiksel).");const c=document.createElement("canvas");c.width=img.naturalWidth;c.height=img.naturalHeight;const ctx=c.getContext("2d");if(!ctx)throw Error("Canvas tidak tersedia.");if(fmt==="image/jpeg"){ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);}ctx.drawImage(img,0,0);const blob=await new Promise(r=>c.toBlob(r,fmt,q));if(!blob)throw Error("Format gambar tidak didukung browser.");const suffix=fmt==="image/jpeg"?"jpg":fmt==="image/png"?"png":"webp";zip.file(file.name.replace(/\.[^.]+$/,"")+"."+suffix,blob);c.width=1;c.height=1;}finally{URL.revokeObjectURL(url);}}download(await zip.generateAsync({type:"blob"}),"converted-images.zip","application/zip");say("Berhasil mengonversi "+selectedFiles.length+" gambar.",true);}
 else if(activeTool==="heic-jpeg"){

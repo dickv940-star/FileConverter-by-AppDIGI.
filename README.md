@@ -157,7 +157,8 @@ Fitur berikut tersedia pada antarmuka dan diproses lokal di browser:
 
 ### PowerPoint ke Word
 
-- **PPTX ke DOCX** mengekstrak teks dari setiap slide dan menyusunnya menjadi dokumen Word dengan penanda judul slide.
-- Slide tetap berurutan berdasarkan nomor slide; slide tanpa teks tetap diberi penanda agar urutan dokumen mudah diperiksa.
-- Desain visual, posisi objek, gambar, grafik, SmartArt, animasi, transisi, audio/video, dan catatan pembicara tidak direkonstruksi. Hasil berupa teks yang dapat diedit, bukan salinan visual presentasi.
-- File diproses di browser dan tidak diunggah ke server aplikasi.
+- **PPTX ke DOCX** mempertahankan teks sebagai teks Word yang dapat diedit dan menyertakan gambar/foto yang tertaut pada slide sebagai objek gambar Word.
+- Gambar disisipkan sebagai objek floating (anchored) sehingga dapat dipilih dan dipindahkan/diatur posisinya di Microsoft Word; ukuran dan koordinat sumber PowerPoint digunakan sebagai pendekatan awal.
+- Teks diekstrak dari paragraf DrawingML dalam urutan objek pada slide; urutan slide dipertahankan dan slide tanpa konten diberi penanda.
+- Teks dalam objek dan tabel grafis diekstrak sebagai paragraf. Grafik tertanam, SmartArt kompleks, media audio/video, animasi, transisi, catatan pembicara, serta tata letak teks yang kompleks tidak dijamin identik.
+- Karena model halaman Word dan slide PowerPoint berbeda, hasil DOCX perlu diperiksa dan mungkin memerlukan penyesuaian posisi. File diproses lokal di browser.
