@@ -1,185 +1,112 @@
 (() => {
-  "use strict";
-  const $ = (s) => document.querySelector(s);
-  const modal = $("#tool-modal"), input = $("#file-input"), list = $("#file-list");
-  const processButton = $("#process-button"), message = $("#modal-message");
-  const rangeInput = $("#page-range"), optionsRow = $("#options-row");
-  const customOptions = $("#custom-options"), processingNote = $("#processing-note");
-  let activeTool = "merge", selectedFiles = [], busy = false;
-
-  const definitions = {
-    merge: {title:"Gabungkan PDF", description:"Pilih dua atau lebih file PDF. Urutan file di bawah menentukan urutan dokumen hasil.", accept:".pdf,application/pdf", multiple:true, range:false, min:2},
-    split: {title:"Pisahkan PDF", description:"Pilih satu PDF dan tentukan rentang halaman yang ingin disimpan.", accept:".pdf,application/pdf", multiple:false, range:true, min:1},
-    extract: {title:"Ekstrak halaman", description:"Simpan halaman pilihan dari satu PDF menjadi dokumen baru.", accept:".pdf,application/pdf", multiple:false, range:true, min:1},
-    rotate: {title:"Putar PDF", description:"Putar seluruh halaman pada satu dokumen PDF sebesar 90 derajat.", accept:".pdf,application/pdf", multiple:false, range:false, min:1},
-    images: {title:"Gambar ke PDF", description:"Pilih satu atau beberapa gambar JPG atau PNG untuk disusun menjadi PDF.", accept:"image/jpeg,image/png,.jpg,.jpeg,.png", multiple:true, range:false, min:1},
-    info: {title:"Info PDF", description:"Lihat informasi dasar dokumen PDF tanpa mengunggahnya.", accept:".pdf,application/pdf", multiple:false, range:false, min:1},
-    "pdf-images": {title:"PDF ke JPG / PNG", description:"Ubah halaman PDF menjadi gambar. Hasil beberapa halaman dikemas dalam satu file ZIP.", accept:".pdf,application/pdf", multiple:false, range:true, min:1, custom:"images"},
-    compress: {title:"Kompres PDF", description:"Optimalkan ukuran dengan merender halaman menjadi gambar terkompresi.", accept:".pdf,application/pdf", multiple:false, range:false, min:1, custom:"compress"}
-  };
-
-  function formatSize(bytes) { return bytes < 1024*1024 ? (bytes/1024).toFixed(1)+" KB" : (bytes/1024/1024).toFixed(2)+" MB"; }
-  function setMessage(text, success=false) { message.textContent=text; message.className="modal-message"+(success?" success":""); }
-  function openTool(tool) {
-    activeTool=tool; selectedFiles=[]; const d=definitions[tool];
-    $("#modal-title").textContent=d.title; $("#modal-description").textContent=d.description;
-    input.accept=d.accept; input.multiple=d.multiple; input.value="";
-    optionsRow.hidden=!d.range; rangeInput.value="";
-    customOptions.hidden=!d.custom; processingNote.hidden=!d.custom; customOptions.innerHTML=""; processingNote.textContent="";
-    if(d.custom==="images"){
-      customOptions.innerHTML='<label for="image-format">Format gambar</label><select id="image-format"><option value="image/jpeg">JPG (ukuran lebih kecil)</option><option value="image/png">PNG (tanpa kehilangan kualitas)</option></select><label for="image-scale">Resolusi render</label><select id="image-scale"><option value="1.5">Standar (1.5×)</option><option value="2" selected>Tinggi (2×)</option><option value="3">Sangat tinggi (3×)</option></select>';
-      processingNote.textContent="Setiap halaman akan diekspor sebagai gambar. File hasil diunduh dalam ZIP. Resolusi tinggi membutuhkan memori lebih besar.";
-    } else if(d.custom==="compress"){
-      customOptions.innerHTML='<label for="compress-level">Tingkat kompresi</label><select id="compress-level"><option value="0.88|1.6">Ringan — kualitas tinggi</option><option value="0.74|1.25" selected>Seimbang — ukuran lebih kecil</option><option value="0.58|1">Kuat — file lebih kecil</option></select>';
-      processingNote.textContent="PENTING: metode ini merasterisasi setiap halaman menjadi gambar. Teks tidak lagi dapat dipilih/dicari dan kualitas dapat berubah. Hasil tidak selalu lebih kecil, terutama untuk PDF berbasis teks.";
-    }
-    $("#accepted-types").textContent=tool==="images"?"JPG atau PNG · Diproses di browser":"PDF · Diproses di browser";
-    $("#progress-wrap").hidden=true; setMessage(""); renderFiles(); modal.hidden=false; document.body.style.overflow="hidden";
-  }
-  function closeTool(){ if(busy)return; modal.hidden=true; document.body.style.overflow=""; }
-  function renderFiles(){
-    list.innerHTML="";
-    selectedFiles.forEach((file,index)=>{
-      const row=document.createElement("div"); row.className="file-item";
-      const meta=document.createElement("div"); meta.className="file-meta";
-      const badge=document.createElement("span"); badge.className="file-badge"; badge.textContent=file.type.includes("image")?"IMG":"PDF";
-      const name=document.createElement("span"); name.className="file-name"; name.textContent=file.name;
-      const size=document.createElement("span"); size.className="file-size"; size.textContent=formatSize(file.size);
-      meta.append(badge,name,size);
-      const remove=document.createElement("button"); remove.className="remove-file"; remove.type="button"; remove.textContent="×"; remove.setAttribute("aria-label","Hapus "+file.name);
-      remove.addEventListener("click",()=>{selectedFiles.splice(index,1);renderFiles();});
-      row.append(meta,remove);list.append(row);
-    });
-    processButton.disabled=selectedFiles.length<definitions[activeTool].min||busy;
-  }
-  function addFiles(files){
-    const d=definitions[activeTool]; const incoming=Array.from(files);
-    for(const file of incoming){
-      const valid=activeTool==="images" ? /^image\/(jpeg|png)$/.test(file.type) : file.type==="application/pdf"||file.name.toLowerCase().endsWith(".pdf");
-      if(!valid){setMessage("Format file tidak didukung: "+file.name);continue;}
-      if(!d.multiple && selectedFiles.length) selectedFiles=[];
-      if(selectedFiles.some(f=>f.name===file.name&&f.size===file.size))continue;
-      selectedFiles.push(file);
-    }
-    renderFiles();
-  }
-  function parseRanges(value,total){
-    if(!value.trim())throw new Error("Masukkan rentang halaman, contoh 1-3, 5.");
-    const pages=new Set();
-    for(const part of value.split(",")){
-      const p=part.trim(); if(!p)continue;
-      const m=p.match(/^(\d+)(?:\s*-\s*(\d+))?$/); if(!m)throw new Error("Format rentang halaman tidak valid.");
-      const start=Number(m[1]),end=Number(m[2]||m[1]);
-      if(start<1||end<start||end>total)throw new Error("Rentang halaman harus antara 1 dan "+total+".");
-      for(let n=start;n<=end;n++)pages.add(n-1);
-    }
-    return [...pages].sort((a,b)=>a-b);
-  }
-  async function readPdf(file){return PDFLib.PDFDocument.load(await file.arrayBuffer(),{ignoreEncryption:false});}
-  async function openPdfJs(file){
-    if(!window.pdfjsLib)throw new Error("Library renderer PDF belum termuat. Muat ulang halaman dan coba lagi.");
-    pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
-    return pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
-  }
-  function download(bytes,name,type="application/pdf"){
-    const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");
-    a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
-  }
-  async function renderPage(pdf,pageNumber,scale){
-    const page=await pdf.getPage(pageNumber),viewport=page.getViewport({scale});
-    const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false});
-    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
-    await page.render({canvasContext:ctx,viewport}).promise;
-    return canvas;
-  }
-  async function exportImages(file){
-    if(!window.JSZip)throw new Error("Library ZIP belum termuat. Periksa koneksi internet.");
-    const pdf=await openPdfJs(file),indices=rangeInput.value.trim()?parseRanges(rangeInput.value,pdf.numPages):Array.from({length:pdf.numPages},(_,i)=>i);
-    const format=$("#image-format").value,scale=Number($("#image-scale").value),ext=format==="image/png"?"png":"jpg",zip=new JSZip();
-    for(let i=0;i<indices.length;i++){
-      const pageNo=indices[i]+1,canvas=await renderPage(pdf,pageNo,scale);
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,format,0.92));
-      if(!blob)throw new Error("Gagal membuat gambar halaman "+pageNo+".");
-      zip.file("halaman-"+String(pageNo).padStart(3,"0")+"."+ext,blob);
-      canvas.width=1;canvas.height=1;
-      $("#progress-bar").style.width=Math.round((i+1)/indices.length*85)+"%";
-      $("#progress-text").textContent="Merender halaman "+(i+1)+" dari "+indices.length+"…";
-    }
-    const zipped=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:5}});
-    download(zipped,"pdf-images.zip","application/zip");
-    return indices.length;
-  }
-  async function compressPdf(file){
-    const [quality,scale]=($("#compress-level").value).split("|").map(Number);
-    const source=await openPdfJs(file),out=await PDFLib.PDFDocument.create();
-    for(let i=1;i<=source.numPages;i++){
-      const canvas=await renderPage(source,i,scale),blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",quality));
-      if(!blob)throw new Error("Gagal mengoptimalkan halaman "+i+".");
-      const bytes=new Uint8Array(await blob.arrayBuffer()),image=await out.embedJpg(bytes);
-      const page=out.addPage([image.width/scale,image.height/scale]);
-      page.drawImage(image,{x:0,y:0,width:image.width/scale,height:image.height/scale});
-      canvas.width=1;canvas.height=1;
-      $("#progress-bar").style.width=Math.round(i/source.numPages*85)+"%";
-      $("#progress-text").textContent="Mengoptimalkan halaman "+i+" dari "+source.numPages+"…";
-    }
-    const result=await out.save({useObjectStreams:true}),before=file.size,after=result.length;
-    download(result,"compressed-"+file.name);
-    return {before,after};
-  }
-  async function run(){
-    if(busy||!selectedFiles.length)return;
-    if(!window.PDFLib){setMessage("Library PDF belum berhasil dimuat. Periksa koneksi internet lalu muat ulang halaman.");return;}
-    busy=true;processButton.disabled=true;$("#progress-wrap").hidden=false;$("#progress-bar").style.width="10%";$("#progress-text").textContent="Membaca file…";setMessage("");
-    try{
-      if(activeTool==="merge"){
-        const out=await PDFLib.PDFDocument.create();
-        for(let i=0;i<selectedFiles.length;i++){const src=await readPdf(selectedFiles[i]);const pages=await out.copyPages(src,src.getPageIndices());pages.forEach(p=>out.addPage(p));$("#progress-bar").style.width=Math.round(20+(i+1)/selectedFiles.length*65)+"%";}
-        download(await out.save(), "merged-document.pdf");
-      } else if(activeTool==="split"||activeTool==="extract"){
-        const src=await readPdf(selectedFiles[0]);const indices=parseRanges(rangeInput.value,src.getPageCount());const out=await PDFLib.PDFDocument.create();
-        const pages=await out.copyPages(src,indices);pages.forEach(p=>out.addPage(p));$("#progress-bar").style.width="85%";
-        download(await out.save(),activeTool==="split"?"split-pages.pdf":"extracted-pages.pdf");
-      } else if(activeTool==="rotate"){
-        const src=await readPdf(selectedFiles[0]);src.getPages().forEach(page=>page.setRotation(PDFLib.degrees((page.getRotation().angle+90)%360)));
-        download(await src.save(),"rotated-document.pdf");
-      } else if(activeTool==="images"){
-        const out=await PDFLib.PDFDocument.create();
-        for(let i=0;i<selectedFiles.length;i++){
-          const file=selectedFiles[i],bytes=await file.arrayBuffer();
-          const image=file.type==="image/png"?await out.embedPng(bytes):await out.embedJpg(bytes);
-          const page=out.addPage([image.width,image.height]);page.drawImage(image,{x:0,y:0,width:image.width,height:image.height});
-          $("#progress-bar").style.width=Math.round(20+(i+1)/selectedFiles.length*65)+"%";
-        }
-        download(await out.save(), "images-to-pdf.pdf");
-      } else if(activeTool==="pdf-images"){
-        const count=await exportImages(selectedFiles[0]);
-        setMessage("Berhasil mengekspor "+count+" halaman ke dalam file ZIP.",true);
-      } else if(activeTool==="compress"){
-        const sizes=await compressPdf(selectedFiles[0]),delta=((sizes.before-sizes.after)/sizes.before*100);
-        setMessage(delta>0?"Selesai. Ukuran berubah dari "+formatSize(sizes.before)+" menjadi "+formatSize(sizes.after)+" (berkurang "+delta.toFixed(1)+"%).":"Selesai, tetapi hasil justru "+Math.abs(delta).toFixed(1)+"% lebih besar ("+formatSize(sizes.after)+"). File tetap diunduh; coba tingkat kompresi lain.",true);
-      } else if(activeTool==="info"){
-        const src=await readPdf(selectedFiles[0]);const pages=src.getPageCount();
-        setMessage("Dokumen valid terbaca. Jumlah halaman: "+pages+". Ukuran file: "+formatSize(selectedFiles[0].size)+".",true);
-        $("#progress-bar").style.width="100%";$("#progress-text").textContent="Pemeriksaan selesai";busy=false;processButton.disabled=false;return;
-      }
-      $("#progress-bar").style.width="100%";$("#progress-text").textContent="Selesai";
-      if(activeTool!=="compress"&&activeTool!=="pdf-images")setMessage("Berhasil. File hasil sudah diunduh ke perangkat Anda.",true);
-    }catch(error){console.error(error);setMessage(error.message||"Terjadi kesalahan saat memproses file.");}
-    finally{busy=false;processButton.disabled=selectedFiles.length<definitions[activeTool].min;}
-  }
-
-  document.querySelectorAll(".tool-card").forEach(card=>card.addEventListener("click",()=>openTool(card.dataset.tool)));
-  document.querySelectorAll(".category").forEach(btn=>btn.addEventListener("click",()=>{
-    document.querySelectorAll(".category").forEach(b=>b.classList.toggle("active",b===btn));
-    document.querySelectorAll(".tool-card").forEach(card=>card.hidden=btn.dataset.category!=="all"&&card.dataset.category!==btn.dataset.category);
-  }));
-  $("#close-modal").addEventListener("click",closeTool);$("#cancel-button").addEventListener("click",closeTool);
-  modal.addEventListener("click",e=>{if(e.target===modal)closeTool();});
-  input.addEventListener("change",e=>addFiles(e.target.files));
-  const drop=$("#drop-zone");
-  drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("dragover");});
-  drop.addEventListener("dragleave",()=>drop.classList.remove("dragover"));
-  drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("dragover");addFiles(e.dataTransfer.files);});
-  processButton.addEventListener("click",run);
-  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden)closeTool();});
+"use strict";
+const $=s=>document.querySelector(s),modal=$("#tool-modal"),input=$("#file-input"),list=$("#file-list"),processButton=$("#process-button"),message=$("#modal-message"),rangeInput=$("#page-range"),optionsRow=$("#options-row"),customOptions=$("#custom-options"),processingNote=$("#processing-note");
+let activeTool="merge",selectedFiles=[],busy=false;
+const defs={
+merge:{title:"Gabungkan PDF",desc:"Pilih minimal dua PDF. Urutan file menentukan urutan hasil.",accept:".pdf",multiple:true,min:2,group:"PDF"},
+split:{title:"Pisahkan PDF",desc:"Simpan rentang halaman PDF menjadi dokumen baru.",accept:".pdf",range:true,group:"PDF"},
+extract:{title:"Ekstrak halaman PDF",desc:"Pilih halaman tertentu untuk dokumen baru.",accept:".pdf",range:true,group:"PDF"},
+rotate:{title:"Putar PDF",desc:"Putar seluruh halaman sebesar 90 derajat.",accept:".pdf",group:"PDF"},
+images:{title:"Gambar ke PDF",desc:"Susun gambar JPG atau PNG menjadi satu dokumen PDF.",accept:".jpg,.jpeg,.png",multiple:true,group:"PDF"},
+info:{title:"Info PDF",desc:"Periksa jumlah halaman dan ukuran dokumen.",accept:".pdf",group:"PDF"},
+"pdf-images":{title:"PDF ke JPG / PNG",desc:"Ekspor halaman PDF menjadi gambar dalam ZIP.",accept:".pdf",range:true,custom:"pdfimages",group:"PDF"},
+compress:{title:"Kompres PDF",desc:"Optimalkan ukuran dengan merender halaman menjadi gambar.",accept:".pdf",custom:"compress",group:"PDF"},
+"docx-txt":{title:"Word ke TXT",desc:"Ekstrak teks dari dokumen Word DOCX.",accept:".docx",group:"Word"},
+"docx-html":{title:"Word ke HTML",desc:"Konversi isi DOCX menjadi HTML sederhana.",accept:".docx",group:"Word"},
+"txt-docx":{title:"TXT ke Word",desc:"Buat dokumen DOCX dari file teks UTF-8.",accept:".txt",group:"Word"},
+"xlsx-csv":{title:"Excel ke CSV",desc:"Ekspor satu lembar kerja Excel menjadi CSV.",accept:".xlsx,.xls,.xlsm",custom:"sheet",group:"Excel"},
+"xlsx-json":{title:"Excel ke JSON",desc:"Ekspor data sheet menjadi JSON.",accept:".xlsx,.xls,.xlsm",custom:"sheet",group:"Excel"},
+"csv-xlsx":{title:"CSV ke Excel",desc:"Konversi CSV menjadi workbook XLSX.",accept:".csv,.txt",group:"Excel"},
+"xlsx-merge":{title:"Gabungkan Excel",desc:"Satukan beberapa workbook, setiap sheet menjadi tab terpisah.",accept:".xlsx,.xls",multiple:true,min:2,group:"Excel"},
+"pptx-txt":{title:"PowerPoint ke TXT",desc:"Ekstrak teks dari slide PPTX menjadi satu file teks.",accept:".pptx",group:"PowerPoint"},
+"image-convert":{title:"Konversi gambar",desc:"Ubah gambar menjadi JPG, PNG, atau WebP.",accept:".jpg,.jpeg,.png,.webp",multiple:true,custom:"image",group:"Gambar"},
+"make-zip":{title:"Buat arsip ZIP",desc:"Pilih beberapa file untuk dikemas menjadi satu arsip ZIP.",accept:"*/*",multiple:true,min:1,group:"Arsip"}
+};
+const size=b=>b<1048576?(b/1024).toFixed(1)+" KB":(b/1048576).toFixed(2)+" MB";
+const say=(s,ok=false)=>{message.textContent=s;message.className="modal-message"+(ok?" success":"");};
+const ext=f=>f.name.split(".").pop().toLowerCase();
+function addCustom(type){
+customOptions.innerHTML="";
+if(type==="pdfimages")customOptions.innerHTML='<label>Format gambar</label><select id="image-format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select><label>Resolusi</label><select id="image-scale"><option value="1.5">Standar 1.5×</option><option value="2" selected>Tinggi 2×</option><option value="3">Sangat tinggi 3×</option></select>';
+if(type==="compress")customOptions.innerHTML='<label>Kualitas kompresi</label><select id="compress-level"><option value="0.88|1.6">Ringan</option><option value="0.74|1.25" selected>Seimbang</option><option value="0.58|1">Kuat</option></select>';
+if(type==="sheet")customOptions.innerHTML='<label>Pilih lembar kerja</label><select id="sheet-name"></select>';
+if(type==="image")customOptions.innerHTML='<label>Format hasil</label><select id="image-output"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select><label>Kualitas JPG/WebP</label><select id="image-quality"><option value="0.95">Tinggi</option><option value="0.82" selected>Seimbang</option><option value="0.65">Kecil</option></select>';
+customOptions.hidden=!type;
+}
+function openTool(tool){
+activeTool=tool;selectedFiles=[];const d=defs[tool];
+$("#modal-title").textContent=d.title;$("#modal-description").textContent=d.desc;
+input.accept=d.accept;input.multiple=!!d.multiple;input.value="";
+optionsRow.hidden=!d.range;rangeInput.value="";addCustom(d.custom);
+processingNote.hidden=!d.custom;
+processingNote.textContent=d.custom==="compress"?"Peringatan: halaman dirasterisasi menjadi gambar. Teks tidak lagi bisa dicari/dipilih dan hasil tidak selalu lebih kecil.":d.custom==="pdfimages"?"Hasil multi-halaman diunduh sebagai ZIP. Resolusi tinggi menggunakan lebih banyak memori.":d.custom==="sheet"?"Pilih sheet setelah file Excel dimuat.":d.custom==="image"?"Konversi gambar dilakukan melalui canvas browser. Metadata khusus gambar mungkin tidak dipertahankan.":"";
+$("#accepted-types").textContent=d.accept==="*/*"?"Semua jenis file · Arsip ZIP":d.accept.replaceAll(","," · ")+" · Diproses di browser";
+$("#progress-wrap").hidden=true;say("");render();modal.hidden=false;document.body.style.overflow="hidden";
+}
+function closeTool(){if(busy)return;modal.hidden=true;document.body.style.overflow="";}
+function render(){
+list.innerHTML="";
+selectedFiles.forEach((f,i)=>{const row=document.createElement("div");row.className="file-item";const meta=document.createElement("div");meta.className="file-meta";const badge=document.createElement("span");badge.className="file-badge";badge.textContent=ext(f).toUpperCase().slice(0,4);const name=document.createElement("span");name.className="file-name";name.textContent=f.name;const sz=document.createElement("span");sz.className="file-size";sz.textContent=size(f.size);meta.append(badge,name,sz);const del=document.createElement("button");del.className="remove-file";del.textContent="×";del.type="button";del.onclick=()=>{selectedFiles.splice(i,1);render();};row.append(meta,del);list.append(row);});
+processButton.disabled=selectedFiles.length<(defs[activeTool].min||1)||busy;
+if(defs[activeTool].custom==="sheet"&&selectedFiles[0]&&window.XLSX)loadSheetNames().catch(e=>say(e.message));
+}
+function valid(f){
+const d=defs[activeTool];if(d.accept==="*/*")return true;
+const allowed=d.accept.split(",").map(x=>x.replace(".","").trim().toLowerCase());
+return allowed.includes(ext(f))|| (activeTool==="images"&&["jpg","jpeg","png"].includes(ext(f)));
+}
+function addFiles(files){
+const d=defs[activeTool];for(const f of files){if(!valid(f)){say("Format tidak didukung: "+f.name);continue;}if(!d.multiple&&selectedFiles.length)selectedFiles=[];if(!selectedFiles.some(x=>x.name===f.name&&x.size===f.size))selectedFiles.push(f);}
+render();
+}
+function ranges(v,total){
+if(!v.trim())throw Error("Masukkan rentang halaman, contoh 1-3, 5.");
+const set=new Set();for(const p of v.split(",")){const m=p.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);if(!m)throw Error("Format rentang tidak valid.");const s=+m[1],e=+(m[2]||m[1]);if(s<1||e<s||e>total)throw Error("Halaman harus di antara 1 dan "+total+".");for(let n=s;n<=e;n++)set.add(n-1);}return [...set].sort((a,b)=>a-b);
+}
+function download(data,name,type="application/octet-stream"){const blob=data instanceof Blob?data:new Blob([data],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+async function pdf(file){return PDFLib.PDFDocument.load(await file.arrayBuffer());}
+async function pdfjs(file){if(!window.pdfjsLib)throw Error("PDF.js belum termuat.");pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";return pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;}
+async function canvasPage(doc,n,scale){const p=await doc.getPage(n),v=p.getViewport({scale}),c=document.createElement("canvas");c.width=Math.ceil(v.width);c.height=Math.ceil(v.height);await p.render({canvasContext:c.getContext("2d",{alpha:false}),viewport:v}).promise;return c;}
+async function loadSheetNames(){const wb=XLSX.read(await selectedFiles[0].arrayBuffer(),{type:"array"}),s=$("#sheet-name");if(!s)return;s.innerHTML="";wb.SheetNames.forEach(n=>{const o=document.createElement("option");o.value=n;o.textContent=n;s.append(o);});}
+function docxZip(text){
+const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const paragraphs=text.replace(/\r/g,"").split("\n").map(line=>line?'<w:p><w:r><w:t xml:space="preserve">'+esc(line)+'</w:t></w:r></w:p>':'<w:p/>').join("");
+const z=new JSZip();
+z.file("[Content_Types].xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+z.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+z.file("word/document.xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+paragraphs+'<w:sectPr/></w:body></w:document>');
+return z.generateAsync({type:"blob"});
+}
+async function doRun(){
+if(busy||!selectedFiles.length)return;busy=true;processButton.disabled=true;$("#progress-wrap").hidden=false;$("#progress-bar").style.width="8%";$("#progress-text").textContent="Menyiapkan…";say("");
+const f=selectedFiles[0];
+try{
+if(["merge","split","extract","rotate","images","info","pdf-images","compress"].includes(activeTool)&&!window.PDFLib)throw Error("Library PDF belum termuat.");
+if(["docx-txt","docx-html"].includes(activeTool)&&!window.mammoth)throw Error("Library Word belum termuat.");
+if(["xlsx-csv","xlsx-json","csv-xlsx","xlsx-merge"].includes(activeTool)&&!window.XLSX)throw Error("Library Excel belum termuat.");
+if(activeTool==="merge"){const out=await PDFLib.PDFDocument.create();for(const file of selectedFiles){const src=await pdf(file);(await out.copyPages(src,src.getPageIndices())).forEach(p=>out.addPage(p));}download(await out.save(),"merged.pdf","application/pdf");}
+else if(["split","extract"].includes(activeTool)){const src=await pdf(f),out=await PDFLib.PDFDocument.create(),ix=ranges(rangeInput.value,src.getPageCount());(await out.copyPages(src,ix)).forEach(p=>out.addPage(p));download(await out.save(),"selected-pages.pdf","application/pdf");}
+else if(activeTool==="rotate"){const src=await pdf(f);src.getPages().forEach(p=>p.setRotation(PDFLib.degrees((p.getRotation().angle+90)%360)));download(await src.save(),"rotated.pdf","application/pdf");}
+else if(activeTool==="images"){const out=await PDFLib.PDFDocument.create();for(const file of selectedFiles){const b=await file.arrayBuffer(),im=ext(file)==="png"?await out.embedPng(b):await out.embedJpg(b),p=out.addPage([im.width,im.height]);p.drawImage(im,{x:0,y:0,width:im.width,height:im.height});}download(await out.save(),"images-to-pdf.pdf","application/pdf");}
+else if(activeTool==="info"){const src=await pdf(f);say("PDF valid · "+src.getPageCount()+" halaman · "+size(f.size),true);}
+else if(activeTool==="pdf-images"){const doc=await pdfjs(f),ix=rangeInput.value.trim()?ranges(rangeInput.value,doc.numPages):Array.from({length:doc.numPages},(_,i)=>i),fmt=$("#image-format").value,scale=+$("#image-scale").value,zip=new JSZip();for(let i=0;i<ix.length;i++){const c=await canvasPage(doc,ix[i]+1,scale),blob=await new Promise(r=>c.toBlob(r,fmt,.92));if(!blob)throw Error("Gagal merender halaman.");zip.file("page-"+(ix[i]+1)+"."+(fmt==="image/png"?"png":"jpg"),blob);c.width=1;c.height=1;$("#progress-bar").style.width=Math.round((i+1)/ix.length*80)+"%";}download(await zip.generateAsync({type:"blob"}),"pdf-pages.zip","application/zip");say("Berhasil mengekspor "+ix.length+" halaman.",true);}
+else if(activeTool==="compress"){const doc=await pdfjs(f),[q,s]=($("#compress-level").value).split("|").map(Number),out=await PDFLib.PDFDocument.create();for(let i=1;i<=doc.numPages;i++){const c=await canvasPage(doc,i,s),b=await new Promise(r=>c.toBlob(r,"image/jpeg",q)),im=await out.embedJpg(await b.arrayBuffer()),p=out.addPage([im.width/s,im.height/s]);p.drawImage(im,{x:0,y:0,width:im.width/s,height:im.height/s});c.width=1;c.height=1;$("#progress-bar").style.width=Math.round(i/doc.numPages*80)+"%";}const bytes=await out.save();download(bytes,"compressed-"+f.name,"application/pdf");say("Selesai · "+size(f.size)+" → "+size(bytes.length)+".",true);}
+else if(activeTool==="docx-txt"){const res=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});download(res.value,f.name.replace(/\.docx$/i,"")+".txt","text/plain;charset=utf-8");say("Teks berhasil diekstrak. Tata letak dan gambar tidak disertakan.",true);}
+else if(activeTool==="docx-html"){const res=await mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()});const doc='<!doctype html><html lang="id"><meta charset="utf-8"><body>'+res.value+'</body></html>';download(doc,f.name.replace(/\.docx$/i,"")+".html","text/html;charset=utf-8");say("HTML berhasil dibuat. Tata letak kompleks mungkin berubah.",true);}
+else if(activeTool==="txt-docx"){const text=await f.text();download(await docxZip(text),f.name.replace(/\.txt$/i,"")+".docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document");say("Dokumen DOCX berhasil dibuat dari teks biasa.",true);}
+else if(activeTool==="xlsx-csv"||activeTool==="xlsx-json"){const wb=XLSX.read(await f.arrayBuffer(),{type:"array"}),name=$("#sheet-name").value||wb.SheetNames[0],ws=wb.Sheets[name];if(!ws)throw Error("Sheet tidak ditemukan.");if(activeTool==="xlsx-csv")download(XLSX.utils.sheet_to_csv(ws),name+".csv","text/csv;charset=utf-8");else download(JSON.stringify(XLSX.utils.sheet_to_json(ws,{defval:null}),null,2),name+".json","application/json");say("Sheet "+name+" berhasil diekspor.",true);}
+else if(activeTool==="csv-xlsx"){const wb=XLSX.read(await f.arrayBuffer(),{type:"string"});XLSX.writeFile(wb,f.name.replace(/\.(csv|txt)$/i,"")+".xlsx");say("Workbook Excel berhasil dibuat.",true);}
+else if(activeTool==="xlsx-merge"){const out=XLSX.utils.book_new();for(let i=0;i<selectedFiles.length;i++){const wb=XLSX.read(await selectedFiles[i].arrayBuffer(),{type:"array"});wb.SheetNames.forEach((n,j)=>{let name=(selectedFiles[i].name.replace(/\.[^.]+$/,"")+"_"+n).slice(0,31),base=name,k=1;while(out.SheetNames.includes(name))name=(base.slice(0,27)+"_"+k++).slice(0,31);XLSX.utils.book_append_sheet(out,XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true}),name);});}XLSX.writeFile(out,"merged-workbooks.xlsx");say("Workbook digabungkan menjadi "+out.SheetNames.length+" sheet.",true);}
+else if(activeTool==="pptx-txt"){const zip=await JSZip.loadAsync(f),paths=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1]));if(!paths.length)throw Error("Tidak menemukan slide PPTX.");const lines=[];for(let i=0;i<paths.length;i++){const xml=await zip.file(paths[i]).async("text"),doc=new DOMParser().parseFromString(xml,"application/xml"),texts=[...doc.getElementsByTagName("a:t")].map(n=>n.textContent).filter(Boolean);lines.push("SLIDE "+(i+1)+"\n"+texts.join("\n"));}download(lines.join("\n\n"),f.name.replace(/\.pptx$/i,"")+".txt","text/plain;charset=utf-8");say("Teks dari "+paths.length+" slide berhasil diekstrak.",true);}
+else if(activeTool==="image-convert"){const fmt=$("#image-output").value,q=+$("#image-quality").value,zip=new JSZip();for(const file of selectedFiles){const url=URL.createObjectURL(file);try{const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=reject;im.src=url;}),c=document.createElement("canvas");c.width=img.naturalWidth;c.height=img.naturalHeight;c.getContext("2d").drawImage(img,0,0);const blob=await new Promise(r=>c.toBlob(r,fmt,q));if(!blob)throw Error("Format gambar tidak didukung browser.");const suffix=fmt==="image/jpeg"?"jpg":fmt==="image/png"?"png":"webp";zip.file(file.name.replace(/\.[^.]+$/,"")+"."+suffix,blob);c.width=1;c.height=1;}finally{URL.revokeObjectURL(url);}}download(await zip.generateAsync({type:"blob"}),"converted-images.zip","application/zip");say("Berhasil mengonversi "+selectedFiles.length+" gambar.",true);}
+else if(activeTool==="make-zip"){const zip=new JSZip();selectedFiles.forEach(file=>zip.file(file.name,file));download(await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:6}}),"files-archive.zip","application/zip");say(selectedFiles.length+" file berhasil dikemas.",true);}
+$("#progress-bar").style.width="100%";$("#progress-text").textContent="Selesai";
+}catch(e){console.error(e);say(e.message||"Gagal memproses file.");}
+finally{busy=false;processButton.disabled=selectedFiles.length<(defs[activeTool].min||1);}
+}
+document.querySelectorAll(".tool-card").forEach(b=>b.addEventListener("click",()=>openTool(b.dataset.tool)));
+document.querySelectorAll(".category").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".category").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".tool-card").forEach(x=>x.hidden=b.dataset.category!=="all"&&x.dataset.category!==b.dataset.category);}));
+$("#close-modal").onclick=closeTool;$("#cancel-button").onclick=closeTool;modal.addEventListener("click",e=>{if(e.target===modal)closeTool();});input.addEventListener("change",e=>addFiles(e.target.files));
+const drop=$("#drop-zone");drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("dragover");});drop.addEventListener("dragleave",()=>drop.classList.remove("dragover"));drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("dragover");addFiles(e.dataTransfer.files);});
+processButton.addEventListener("click",doRun);document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden)closeTool();});
 })();
