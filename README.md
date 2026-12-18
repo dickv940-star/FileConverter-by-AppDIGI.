@@ -26,7 +26,7 @@ The repository is configured as a static site. Enable GitHub Pages from the `mai
 - No file upload endpoint, analytics, or account system is included in this MVP.
 - Password-protected/encrypted PDFs may fail to open.
 - Image-to-PDF embeds images at their original pixel dimensions; very large images can use substantial device memory.
-- PDF-to-Office conversion, OCR, compression, repair, and advanced editing are not included yet.
+- PDF-to-Excel and JPG/JPEG-to-Excel OCR are supported with the limitations described below. PDF-to-Office formatting reconstruction, repair, and advanced editing are not included.
 - A browser-based re-save is not marketed as lossless or as guaranteed file-size compression.
 
 ## Project scope
@@ -74,6 +74,7 @@ Library dimuat dari CDN saat aplikasi dibuka. Setelah library termuat, pemrosesa
 - JSZip for ZIP archives and Office package reading.
 - SheetJS Community Edition for spreadsheet parsing and writing.
 - Mammoth.js for DOCX text and HTML extraction.
+- Tesseract.js for Indonesian/English OCR from images and scanned PDF pages.
 
 Libraries load from public CDNs; an internet connection is required to load them. File processing runs locally in the browser, without an AppDIGI file-upload endpoint.
 
@@ -92,3 +93,12 @@ Libraries load from public CDNs; an internet connection is required to load them
 - Teks dikenali dan disusun menjadi baris/kolom perkiraan berdasarkan posisi kata pada gambar, kemudian diekspor ke workbook XLSX yang dapat diedit.
 - Ini bukan sekadar mengganti ekstensi. Namun OCR bukan pemulihan workbook asli: garis tabel, merged cells, warna, rumus, format angka, dan layout kompleks tidak otomatis dipulihkan. Hasil wajib diperiksa.
 - Mesin OCR dan data bahasa dimuat dari CDN saat digunakan pertama kali. File gambar tidak diunggah ke server aplikasi; pemrosesan OCR terjadi di perangkat pengguna.
+
+
+### PDF ke Excel dan peningkatan OCR gambar
+- **PDF ke Excel**: PDF digital dibaca langsung dari lapisan teks untuk hasil yang lebih akurat; halaman scan dirender di browser lalu diproses dengan OCR. Posisi kolom diperkirakan dari tata letak teks.
+- Rentang halaman dapat dipilih; maksimal 20 halaman per proses. Setiap halaman diekspor ke sheet tersendiri.
+- **JPG/JPEG ke Excel**: posisi awal kolom antarbaris dianalisis bersama agar sel yang sejajar lebih konsisten.
+- OCR berjalan lokal di browser. Mesin OCR dan model bahasa diunduh dari CDN saat pertama digunakan.
+- OCR tidak menjamin rekonstruksi tabel sempurna. Garis/border, merged cells, formula, warna, format angka, tabel bertingkat, dan layout kompleks tidak dipulihkan. Periksa angka, tanggal, nominal, dan hasil kolom sebelum dipakai.
+- PDF terenkripsi atau dokumen yang sangat kompleks mungkin gagal. Batas PDF OCR: 40 MB dan maksimal 20 halaman per proses; ukuran render juga mengikuti batas aman canvas browser.
