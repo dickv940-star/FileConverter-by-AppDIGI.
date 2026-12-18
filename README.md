@@ -153,3 +153,11 @@ Fitur berikut tersedia pada antarmuka dan diproses lokal di browser:
 - **Terjemahan PDF** belum diaktifkan karena belum tersedia mesin terjemahan offline yang layak untuk bahasa yang dipilih. File tidak akan dikirim ke layanan pihak ketiga.
 - Perbandingan PDF saat ini memeriksa jumlah dan dimensi halaman, bukan perbedaan visual/teks secara menyeluruh.
 - Tanda tangan teks bukan tanda tangan digital berbasis sertifikat. Redaksi merasterisasi halaman agar area yang ditutup tidak tertinggal di layer teks.
+
+
+### PowerPoint ke Word
+
+- **PPTX ke DOCX** mengekstrak teks dari setiap slide dan menyusunnya menjadi dokumen Word dengan penanda judul slide.
+- Slide tetap berurutan berdasarkan nomor slide; slide tanpa teks tetap diberi penanda agar urutan dokumen mudah diperiksa.
+- Desain visual, posisi objek, gambar, grafik, SmartArt, animasi, transisi, audio/video, dan catatan pembicara tidak direkonstruksi. Hasil berupa teks yang dapat diedit, bukan salinan visual presentasi.
+- File diproses di browser dan tidak diunggah ke server aplikasi.
