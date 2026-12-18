@@ -139,10 +139,32 @@ async function ocrToWorkbook(file,language){
  try{const result=await worker.recognize(file,{rotateAuto:true}),rows=wordsToGrid(result.data.words||[],result.data.imageSize?.width||3000);if(!rows.length)throw Error("Tidak ada teks yang cukup jelas terdeteksi. Coba gambar lebih tajam, terang, dan tidak miring.");const cols=Math.max(1,...rows.map(r=>r.length));const out=workbookFromOcr([{page:1,rows,cols,confidence:Math.round(result.data.confidence||0)}],file,language);return {...out,cols};}
  finally{await worker.terminate();}
 }
+function nativePdfRows(textContent){
+ const items=(textContent.items||[]).filter(x=>x.str&&x.str.trim()&&x.transform).map(x=>({text:x.str.trim(),x:x.transform[4],y:x.transform[5],width:Math.max(1,x.width||x.str.length*4)})).sort((a,b)=>b.y-a.y||a.x-b.x);
+ const lines=[];
+ for(const item of items){let line=lines.find(l=>Math.abs(l.y-item.y)<=2.8);if(!line){line={y:item.y,items:[]};lines.push(line);}line.items.push(item);}
+ lines.sort((a,b)=>b.y-a.y);
+ const synthetic=[];let lineNo=0;
+ for(const line of lines){lineNo++;line.items.sort((a,b)=>a.x-b.x);for(const item of line.items){synthetic.push({text:item.text,block_num:1,par_num:1,line_num:lineNo,confidence:100,bbox:{x0:item.x,x1:item.x+item.width,y0:-line.y,y1:-line.y+10}});}}
+ return wordsToGrid(synthetic,Math.max(600,...items.map(x=>x.x+x.width)));
+}
 async function pdfToWorkbook(doc,file,language,scale,pageIndexes){
- const worker=await makeOcrWorker(language),pages=[];
- try{for(let i=0;i<pageIndexes.length;i++){await yieldUI();const pageNo=pageIndexes[i]+1;$("#progress-text").textContent="Merender halaman "+pageNo+" dari "+pageIndexes.length+"…";$("#progress-bar").style.width=Math.round((i/pageIndexes.length)*80)+"%";const canvas=await canvasPage(doc,pageNo,scale);try{const result=await worker.recognize(canvas,{rotateAuto:true}),rows=wordsToGrid(result.data.words||[],canvas.width),cols=Math.max(1,...rows.map(r=>r.length));pages.push({page:pageNo,rows,cols,confidence:Math.round(result.data.confidence||0)});}finally{canvas.width=1;canvas.height=1;}}}
- finally{await worker.terminate();}
+ const pages=[];let worker=null;
+ try{
+  for(let i=0;i<pageIndexes.length;i++){
+   await yieldUI();const pageNo=pageIndexes[i]+1;$("#progress-text").textContent="Membaca halaman "+pageNo+" dari "+pageIndexes.length+"…";$("#progress-bar").style.width=Math.round((i/pageIndexes.length)*80)+"%";
+   const page=await doc.getPage(pageNo),native=await page.getTextContent(),nativeChars=(native.items||[]).reduce((n,x)=>n+(x.str||"").trim().length,0);
+   let rows=[],confidence=100;
+   if(nativeChars>=15){rows=nativePdfRows(native);}
+   if(!rows.length){
+    if(!worker){$("#progress-text").textContent="Memuat mesin OCR…";worker=await makeOcrWorker(language);}
+    const canvas=await canvasPage(doc,pageNo,scale);
+    try{const result=await worker.recognize(canvas,{rotateAuto:true});rows=wordsToGrid(result.data.words||[],canvas.width);confidence=Math.round(result.data.confidence||0);}
+    finally{canvas.width=1;canvas.height=1;}
+   }
+   const cols=Math.max(1,...rows.map(r=>r.length));pages.push({page:pageNo,rows,cols,confidence});
+  }
+ }finally{if(worker)await worker.terminate();}
  return workbookFromOcr(pages,file,language);
 }
 
