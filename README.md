@@ -162,3 +162,13 @@ Fitur berikut tersedia pada antarmuka dan diproses lokal di browser:
 - Teks diekstrak dari paragraf DrawingML dalam urutan objek pada slide; urutan slide dipertahankan dan slide tanpa konten diberi penanda.
 - Teks dalam objek dan tabel grafis diekstrak sebagai paragraf. Grafik tertanam, SmartArt kompleks, media audio/video, animasi, transisi, catatan pembicara, serta tata letak teks yang kompleks tidak dijamin identik.
 - Karena model halaman Word dan slide PowerPoint berbeda, hasil DOCX perlu diperiksa dan mungkin memerlukan penyesuaian posisi. File diproses lokal di browser.
+
+
+## Cloudflare Pages deployment and maintenance
+
+- Production hosting: Cloudflare Pages Free at `https://fileconverter-appdigi.pages.dev/`.
+- Source of truth: this GitHub repository, branch `main`. Continue editing and revising the code in GitHub as usual; successful pushes to `main` trigger a Cloudflare Pages deployment.
+- Pull requests receive preview deployments when enabled in the Pages project. Review previews before merging changes to `main`.
+- GitHub Actions runs lightweight maintenance checks on pushes, pull requests, and a weekly schedule. These checks validate JavaScript syntax and local HTML asset references; they do not replace real browser and document-conversion tests.
+- Document conversion remains browser-local. No document-processing backend or paid API is introduced by this hosting setup.
+- The hosting plan is configured for the free tier. Monitor usage and current provider limits; no provider can guarantee millions of simultaneous users without measured load tests and capacity planning.

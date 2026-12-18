@@ -1,0 +1,54 @@
+name: FileConverter maintenance checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate JavaScript syntax
+        run: node --check app.js
+      - name: Validate HTML and local assets
+        run: |
+          python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import sys
+
+          class Validator(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.errors = []
+              def handle_starttag(self, tag, attrs):
+                  attrs = dict(attrs)
+                  for key in ("src", "href"):
+                      value = attrs.get(key, "")
+                      if not value or value.startswith(("http://", "https://", "//", "#", "data:", "mailto:", "javascript:")):
+                          continue
+                      target = value.split("?", 1)[0].split("#", 1)[0]
+                      if target and not Path(target).exists():
+                          self.errors.append(f"Missing local asset: {value}")
+
+          parser = Validator()
+          parser.feed(Path("index.html").read_text(encoding="utf-8"))
+          parser.close()
+          if parser.errors:
+              print("\\n".join(parser.errors))
+              sys.exit(1)
+          print("HTML parsed; local assets resolved.")
+          PY
