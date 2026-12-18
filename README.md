@@ -48,3 +48,31 @@ Fitur kompresi saat ini menggunakan rasterisasi halaman. Teks, tautan, formulir,
 - JSZip untuk mengemas ekspor gambar multi-halaman.
 
 Library dimuat dari CDN saat aplikasi dibuka. Setelah library termuat, pemrosesan dokumen berlangsung di browser dan file tidak dikirim ke server aplikasi.
+
+
+## Expanded document tools
+
+### Word
+- DOCX to TXT extracts text only.
+- DOCX to HTML uses Mammoth; complex layout and some formatting may differ.
+- TXT to DOCX creates a basic paragraph-based document, not a full Word layout conversion.
+
+### Excel and CSV
+- XLS/XLSX to CSV or JSON for a selected worksheet.
+- CSV to XLSX.
+- Merge workbooks by importing each source worksheet as a separate sheet. Complex formulas, macros, charts, and advanced workbook features are not guaranteed to be preserved.
+
+### PowerPoint
+- PPTX to TXT extracts text from slide XML. It does not preserve slide appearance, animations, speaker notes, or media.
+
+### Images and archives
+- Convert JPG, PNG, and WebP images in the browser.
+- Create ZIP archives from multiple selected files.
+
+### Browser libraries
+- PDF-lib and PDF.js for PDF processing.
+- JSZip for ZIP archives and Office package reading.
+- SheetJS Community Edition for spreadsheet parsing and writing.
+- Mammoth.js for DOCX text and HTML extraction.
+
+Libraries load from public CDNs; an internet connection is required to load them. File processing runs locally in the browser, without an AppDIGI file-upload endpoint.
