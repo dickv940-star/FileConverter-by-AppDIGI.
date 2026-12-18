@@ -4,6 +4,7 @@
   const modal = $("#tool-modal"), input = $("#file-input"), list = $("#file-list");
   const processButton = $("#process-button"), message = $("#modal-message");
   const rangeInput = $("#page-range"), optionsRow = $("#options-row");
+  const customOptions = $("#custom-options"), processingNote = $("#processing-note");
   let activeTool = "merge", selectedFiles = [], busy = false;
 
   const definitions = {
@@ -12,7 +13,9 @@
     extract: {title:"Ekstrak halaman", description:"Simpan halaman pilihan dari satu PDF menjadi dokumen baru.", accept:".pdf,application/pdf", multiple:false, range:true, min:1},
     rotate: {title:"Putar PDF", description:"Putar seluruh halaman pada satu dokumen PDF sebesar 90 derajat.", accept:".pdf,application/pdf", multiple:false, range:false, min:1},
     images: {title:"Gambar ke PDF", description:"Pilih satu atau beberapa gambar JPG atau PNG untuk disusun menjadi PDF.", accept:"image/jpeg,image/png,.jpg,.jpeg,.png", multiple:true, range:false, min:1},
-    info: {title:"Info PDF", description:"Lihat informasi dasar dokumen PDF tanpa mengunggahnya.", accept:".pdf,application/pdf", multiple:false, range:false, min:1}
+    info: {title:"Info PDF", description:"Lihat informasi dasar dokumen PDF tanpa mengunggahnya.", accept:".pdf,application/pdf", multiple:false, range:false, min:1},
+    "pdf-images": {title:"PDF ke JPG / PNG", description:"Ubah halaman PDF menjadi gambar. Hasil beberapa halaman dikemas dalam satu file ZIP.", accept:".pdf,application/pdf", multiple:false, range:true, min:1, custom:"images"},
+    compress: {title:"Kompres PDF", description:"Optimalkan ukuran dengan merender halaman menjadi gambar terkompresi.", accept:".pdf,application/pdf", multiple:false, range:false, min:1, custom:"compress"}
   };
 
   function formatSize(bytes) { return bytes < 1024*1024 ? (bytes/1024).toFixed(1)+" KB" : (bytes/1024/1024).toFixed(2)+" MB"; }
@@ -22,7 +25,15 @@
     $("#modal-title").textContent=d.title; $("#modal-description").textContent=d.description;
     input.accept=d.accept; input.multiple=d.multiple; input.value="";
     optionsRow.hidden=!d.range; rangeInput.value="";
-    $("#accepted-types").textContent=tool==="images"?"JPG atau PNG · Diproses di browser": "PDF · Diproses di browser";
+    customOptions.hidden=!d.custom; processingNote.hidden=!d.custom; customOptions.innerHTML=""; processingNote.textContent="";
+    if(d.custom==="images"){
+      customOptions.innerHTML='<label for="image-format">Format gambar</label><select id="image-format"><option value="image/jpeg">JPG (ukuran lebih kecil)</option><option value="image/png">PNG (tanpa kehilangan kualitas)</option></select><label for="image-scale">Resolusi render</label><select id="image-scale"><option value="1.5">Standar (1.5×)</option><option value="2" selected>Tinggi (2×)</option><option value="3">Sangat tinggi (3×)</option></select>';
+      processingNote.textContent="Setiap halaman akan diekspor sebagai gambar. File hasil diunduh dalam ZIP. Resolusi tinggi membutuhkan memori lebih besar.";
+    } else if(d.custom==="compress"){
+      customOptions.innerHTML='<label for="compress-level">Tingkat kompresi</label><select id="compress-level"><option value="0.88|1.6">Ringan — kualitas tinggi</option><option value="0.74|1.25" selected>Seimbang — ukuran lebih kecil</option><option value="0.58|1">Kuat — file lebih kecil</option></select>';
+      processingNote.textContent="PENTING: metode ini merasterisasi setiap halaman menjadi gambar. Teks tidak lagi dapat dipilih/dicari dan kualitas dapat berubah. Hasil tidak selalu lebih kecil, terutama untuk PDF berbasis teks.";
+    }
+    $("#accepted-types").textContent=tool==="images"?"JPG atau PNG · Diproses di browser":"PDF · Diproses di browser";
     $("#progress-wrap").hidden=true; setMessage(""); renderFiles(); modal.hidden=false; document.body.style.overflow="hidden";
   }
   function closeTool(){ if(busy)return; modal.hidden=true; document.body.style.overflow=""; }
@@ -65,14 +76,60 @@
     return [...pages].sort((a,b)=>a-b);
   }
   async function readPdf(file){return PDFLib.PDFDocument.load(await file.arrayBuffer(),{ignoreEncryption:false});}
+  async function openPdfJs(file){
+    if(!window.pdfjsLib)throw new Error("Library renderer PDF belum termuat. Muat ulang halaman dan coba lagi.");
+    pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    return pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  }
   function download(bytes,name,type="application/pdf"){
     const blob=new Blob([bytes],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");
     a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
+  async function renderPage(pdf,pageNumber,scale){
+    const page=await pdf.getPage(pageNumber),viewport=page.getViewport({scale});
+    const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false});
+    canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+    await page.render({canvasContext:ctx,viewport}).promise;
+    return canvas;
+  }
+  async function exportImages(file){
+    if(!window.JSZip)throw new Error("Library ZIP belum termuat. Periksa koneksi internet.");
+    const pdf=await openPdfJs(file),indices=rangeInput.value.trim()?parseRanges(rangeInput.value,pdf.numPages):Array.from({length:pdf.numPages},(_,i)=>i);
+    const format=$("#image-format").value,scale=Number($("#image-scale").value),ext=format==="image/png"?"png":"jpg",zip=new JSZip();
+    for(let i=0;i<indices.length;i++){
+      const pageNo=indices[i]+1,canvas=await renderPage(pdf,pageNo,scale);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,format,0.92));
+      if(!blob)throw new Error("Gagal membuat gambar halaman "+pageNo+".");
+      zip.file("halaman-"+String(pageNo).padStart(3,"0")+"."+ext,blob);
+      canvas.width=1;canvas.height=1;
+      $("#progress-bar").style.width=Math.round((i+1)/indices.length*85)+"%";
+      $("#progress-text").textContent="Merender halaman "+(i+1)+" dari "+indices.length+"…";
+    }
+    const zipped=await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:5}});
+    download(zipped,"pdf-images.zip","application/zip");
+    return indices.length;
+  }
+  async function compressPdf(file){
+    const [quality,scale]=($("#compress-level").value).split("|").map(Number);
+    const source=await openPdfJs(file),out=await PDFLib.PDFDocument.create();
+    for(let i=1;i<=source.numPages;i++){
+      const canvas=await renderPage(source,i,scale),blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",quality));
+      if(!blob)throw new Error("Gagal mengoptimalkan halaman "+i+".");
+      const bytes=new Uint8Array(await blob.arrayBuffer()),image=await out.embedJpg(bytes);
+      const page=out.addPage([image.width/scale,image.height/scale]);
+      page.drawImage(image,{x:0,y:0,width:image.width/scale,height:image.height/scale});
+      canvas.width=1;canvas.height=1;
+      $("#progress-bar").style.width=Math.round(i/source.numPages*85)+"%";
+      $("#progress-text").textContent="Mengoptimalkan halaman "+i+" dari "+source.numPages+"…";
+    }
+    const result=await out.save({useObjectStreams:true}),before=file.size,after=result.length;
+    download(result,"compressed-"+file.name);
+    return {before,after};
+  }
   async function run(){
     if(busy||!selectedFiles.length)return;
     if(!window.PDFLib){setMessage("Library PDF belum berhasil dimuat. Periksa koneksi internet lalu muat ulang halaman.");return;}
-    busy=true;processButton.disabled=true;$("#progress-wrap").hidden=false;$("#progress-bar").style.width="15%";$("#progress-text").textContent="Membaca file…";setMessage("");
+    busy=true;processButton.disabled=true;$("#progress-wrap").hidden=false;$("#progress-bar").style.width="10%";$("#progress-text").textContent="Membaca file…";setMessage("");
     try{
       if(activeTool==="merge"){
         const out=await PDFLib.PDFDocument.create();
@@ -93,13 +150,20 @@
           const page=out.addPage([image.width,image.height]);page.drawImage(image,{x:0,y:0,width:image.width,height:image.height});
           $("#progress-bar").style.width=Math.round(20+(i+1)/selectedFiles.length*65)+"%";
         }
-        download(await out.save(),"images-to-pdf.pdf");
+        download(await out.save(), "images-to-pdf.pdf");
+      } else if(activeTool==="pdf-images"){
+        const count=await exportImages(selectedFiles[0]);
+        setMessage("Berhasil mengekspor "+count+" halaman ke dalam file ZIP.",true);
+      } else if(activeTool==="compress"){
+        const sizes=await compressPdf(selectedFiles[0]),delta=((sizes.before-sizes.after)/sizes.before*100);
+        setMessage(delta>0?"Selesai. Ukuran berubah dari "+formatSize(sizes.before)+" menjadi "+formatSize(sizes.after)+" (berkurang "+delta.toFixed(1)+"%).":"Selesai, tetapi hasil justru "+Math.abs(delta).toFixed(1)+"% lebih besar ("+formatSize(sizes.after)+"). File tetap diunduh; coba tingkat kompresi lain.",true);
       } else if(activeTool==="info"){
         const src=await readPdf(selectedFiles[0]);const pages=src.getPageCount();
         setMessage("Dokumen valid terbaca. Jumlah halaman: "+pages+". Ukuran file: "+formatSize(selectedFiles[0].size)+".",true);
         $("#progress-bar").style.width="100%";$("#progress-text").textContent="Pemeriksaan selesai";busy=false;processButton.disabled=false;return;
       }
-      $("#progress-bar").style.width="100%";$("#progress-text").textContent="Selesai";setMessage("Berhasil. File hasil sudah diunduh ke perangkat Anda.",true);
+      $("#progress-bar").style.width="100%";$("#progress-text").textContent="Selesai";
+      if(activeTool!=="compress"&&activeTool!=="pdf-images")setMessage("Berhasil. File hasil sudah diunduh ke perangkat Anda.",true);
     }catch(error){console.error(error);setMessage(error.message||"Terjadi kesalahan saat memproses file.");}
     finally{busy=false;processButton.disabled=selectedFiles.length<definitions[activeTool].min;}
   }
