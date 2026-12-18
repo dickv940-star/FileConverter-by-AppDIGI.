@@ -11,6 +11,8 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
   <script defer src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -40,7 +42,7 @@
     </section>
 
     <section class="workspace" id="tools">
-      <div class="section-heading"><div><span class="section-kicker">RUANG KERJA</span><h2>Apa yang ingin Anda lakukan?</h2></div><span class="tool-count">PDF TOOLS <b>01 — 06</b></span></div>
+      <div class="section-heading"><div><span class="section-kicker">RUANG KERJA</span><h2>Apa yang ingin Anda lakukan?</h2></div><span class="tool-count">PDF TOOLS <b>01 — 08</b></span></div>
       <div class="tool-layout">
         <aside class="tool-sidebar">
           <button class="category active" data-category="all"><span>▦</span> Semua tools</button>
@@ -56,8 +58,10 @@
             <button class="tool-card" data-tool="rotate" data-category="edit"><span class="tool-icon blue">⟳</span><span class="tool-name">Putar PDF</span><span class="tool-desc">Putar semua halaman dalam dokumen.</span><span class="tool-arrow">↗</span></button>
             <button class="tool-card" data-tool="extract" data-category="organize"><span class="tool-icon amber">▣</span><span class="tool-name">Ekstrak halaman</span><span class="tool-desc">Simpan halaman pilihan sebagai PDF baru.</span><span class="tool-arrow">↗</span></button>
             <button class="tool-card" data-tool="info" data-category="edit"><span class="tool-icon slate">ⓘ</span><span class="tool-name">Info PDF</span><span class="tool-desc">Periksa jumlah halaman dan ukuran file.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="pdf-images" data-category="convert"><span class="tool-icon green">▧</span><span class="tool-name">PDF ke JPG / PNG</span><span class="tool-desc">Ekspor halaman PDF menjadi gambar dalam ZIP.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="compress" data-category="edit"><span class="tool-icon blue">⇩</span><span class="tool-name">Kompres PDF</span><span class="tool-desc">Kurangi ukuran dengan mengoptimalkan gambar halaman.</span><span class="tool-arrow">↗</span></button>
           </div>
-          <div class="coming-note"><span>✦</span><span><b>Terus berkembang.</b> Tools kompresi, Office, OCR, dan editor lanjutan akan ditambahkan setelah fondasi stabil.</span></div>
+          <div class="coming-note"><span>✦</span><span><b>Terus berkembang.</b> Konversi PDF ke gambar dan kompresi berbasis raster kini tersedia. Fitur Office, OCR, dan editor lanjutan menyusul.</span></div>
         </div>
       </div>
     </section>
@@ -74,6 +78,8 @@
       <label class="drop-zone" id="drop-zone"><input id="file-input" type="file" multiple accept=".pdf,application/pdf" hidden><span class="upload-symbol">↑</span><b>Tarik file ke sini</b><span>atau <u>pilih dari perangkat</u></span><small id="accepted-types">PDF · Maksimum mengikuti memori perangkat</small></label>
       <div class="file-list" id="file-list"></div>
       <div class="options-row" id="options-row"><label for="page-range">Rentang halaman</label><input id="page-range" type="text" placeholder="Contoh: 1-3, 5, 8-10"><span>Gunakan koma untuk beberapa rentang.</span></div>
+      <div class="custom-options" id="custom-options" hidden></div>
+      <p class="processing-note" id="processing-note" hidden></p>
       <div class="progress-wrap" id="progress-wrap" hidden><div class="progress-track"><span id="progress-bar"></span></div><span id="progress-text">Memproses file…</span></div>
       <div class="modal-message" id="modal-message" role="status"></div>
       <div class="modal-actions"><button class="secondary-button" id="cancel-button">Batal</button><button class="primary-button" id="process-button" disabled>Proses file <span>→</span></button></div>
