@@ -16,7 +16,8 @@ compress:{title:"Kompres PDF",desc:"Optimalkan ukuran dengan merender halaman me
 "docx-txt":{title:"Word ke TXT",desc:"Ekstrak teks dari dokumen Word DOCX.",accept:".docx",group:"Word"},
 "docx-html":{title:"Word ke HTML",desc:"Konversi isi DOCX menjadi HTML sederhana.",accept:".docx",group:"Word"},
 "txt-docx":{title:"TXT ke Word",desc:"Buat dokumen DOCX dari file teks UTF-8.",accept:".txt",group:"Word"},
-"xlsx-csv":{title:"Excel ke CSV",desc:"Ekspor satu lembar kerja Excel menjadi CSV.",accept:".xlsx,.xls,.xlsm",custom:"sheet",group:"Excel"},
+"jpg-xlsx":{title:"JPG / JPEG ke Excel",desc:"Kenali teks dan perkiraan kolom dari foto atau screenshot menggunakan OCR, lalu susun hasilnya menjadi workbook Excel yang bisa diedit.",accept:".jpg,.jpeg",custom:"ocr",group:"Excel"},
+ "xlsx-csv":{title:"Excel ke CSV",desc:"Ekspor satu lembar kerja Excel menjadi CSV.",accept:".xlsx,.xls,.xlsm",custom:"sheet",group:"Excel"},
 "xlsx-json":{title:"Excel ke JSON",desc:"Ekspor data sheet menjadi JSON.",accept:".xlsx,.xls,.xlsm",custom:"sheet",group:"Excel"},
 "csv-xlsx":{title:"CSV ke Excel",desc:"Konversi CSV menjadi workbook XLSX.",accept:".csv,.txt",group:"Excel"},
 "xlsx-merge":{title:"Gabungkan Excel",desc:"Satukan beberapa workbook, setiap sheet menjadi tab terpisah.",accept:".xlsx,.xls",multiple:true,min:2,group:"Excel"},
@@ -32,6 +33,7 @@ customOptions.innerHTML="";
 if(type==="pdfimages")customOptions.innerHTML='<label>Format gambar</label><select id="image-format"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select><label>Resolusi</label><select id="image-scale"><option value="1.5">Standar 1.5×</option><option value="2" selected>Tinggi 2×</option><option value="3">Sangat tinggi 3×</option></select>';
 if(type==="compress")customOptions.innerHTML='<label>Kualitas kompresi</label><select id="compress-level"><option value="0.88|1.6">Ringan</option><option value="0.74|1.25" selected>Seimbang</option><option value="0.58|1">Kuat</option></select>';
 if(type==="sheet")customOptions.innerHTML='<label>Pilih lembar kerja</label><select id="sheet-name"></select>';
+ if(type==="ocr")customOptions.innerHTML='<label>Bahasa teks pada gambar</label><select id="ocr-language"><option value="ind+eng" selected>Indonesia + Inggris</option><option value="ind">Indonesia</option><option value="eng">Inggris</option></select>';
 if(type==="image")customOptions.innerHTML='<label>Format hasil</label><select id="image-output"><option value="image/jpeg">JPG</option><option value="image/png">PNG</option><option value="image/webp">WebP</option></select><label>Kualitas JPG/WebP</label><select id="image-quality"><option value="0.95">Tinggi</option><option value="0.82" selected>Seimbang</option><option value="0.65">Kecil</option></select>';
 customOptions.hidden=!type;
 }
@@ -41,7 +43,7 @@ $("#modal-title").textContent=d.title;$("#modal-description").textContent=d.desc
 input.accept=d.accept;input.multiple=!!d.multiple;input.value="";
 optionsRow.hidden=!d.range;rangeInput.value="";addCustom(d.custom);
 processingNote.hidden=!d.custom;
-processingNote.textContent=d.custom==="compress"?"Peringatan: halaman dirasterisasi menjadi gambar. Teks tidak lagi bisa dicari/dipilih dan hasil tidak selalu lebih kecil.":d.custom==="pdfimages"?"Hasil multi-halaman diunduh sebagai ZIP. Resolusi tinggi menggunakan lebih banyak memori.":d.custom==="sheet"?"Pilih sheet setelah file Excel dimuat.":d.custom==="image"?"Konversi gambar dilakukan melalui canvas browser. Metadata khusus gambar mungkin tidak dipertahankan.":"";
+processingNote.textContent=d.custom==="compress"?"Peringatan: halaman dirasterisasi menjadi gambar. Teks tidak lagi bisa dicari/dipilih dan hasil tidak selalu lebih kecil.":d.custom==="pdfimages"?"Hasil multi-halaman diunduh sebagai ZIP. Resolusi tinggi menggunakan lebih banyak memori.":d.custom==="sheet"?"Pilih sheet setelah file Excel dimuat.":d.custom==="image"?"Konversi gambar dilakukan melalui canvas browser. Metadata khusus gambar mungkin tidak dipertahankan.":d.custom==="ocr"?"OCR berjalan di browser. Data bahasa akan diunduh saat pertama digunakan; tabel dengan garis/batas yang samar mungkin perlu dirapikan setelah dibuka di Excel.":"";
 $("#accepted-types").textContent=d.accept==="*/*"?"Semua jenis file · Arsip ZIP":d.accept.replaceAll(","," · ")+" · Diproses di browser";
 $("#progress-wrap").hidden=true;say("");render();modal.hidden=false;document.body.style.overflow="hidden";
 }
@@ -62,7 +64,7 @@ const d=defs[activeTool];let rejected=0;
 for(const f of files){
  if(!valid(f)){say("Format tidak didukung: "+f.name);rejected++;continue;}
  const limit=activeTool==="pdf-images"||activeTool==="compress"?LIMITS.rasterFile:
-   ["docx-txt","docx-html","txt-docx","xlsx-csv","xlsx-json","csv-xlsx","xlsx-merge","pptx-txt"].includes(activeTool)?LIMITS.officeFile:
+   activeTool==="jpg-xlsx"?LIMITS.imageFile:["docx-txt","docx-html","txt-docx","xlsx-csv","xlsx-json","csv-xlsx","xlsx-merge","pptx-txt"].includes(activeTool)?LIMITS.officeFile:
    activeTool==="image-convert"||activeTool==="images"?LIMITS.imageFile:
    activeTool==="make-zip"?LIMITS.total:LIMITS.defaultFile;
  if(f.size>limit){say("File "+f.name+" terlalu besar untuk mode ini. Batas yang disarankan: "+size(limit)+".");rejected++;continue;}
@@ -108,6 +110,41 @@ z.file("_rels/.rels",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Re
 z.file("word/document.xml",'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+paragraphs+'<w:sectPr/></w:body></w:document>');
 return z.generateAsync({type:"blob"});
 }
+
+async function ocrToWorkbook(file,language){
+ const worker=await Tesseract.createWorker(language,1,{
+  workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+  corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core.wasm.js",
+  langPath:"https://tessdata.projectnaptha.com/4.0.0",
+  logger:m=>{if(m.status==="recognizing text"){$("#progress-text").textContent="Mengenali teks "+Math.round((m.progress||0)*100)+"%";$("#progress-bar").style.width=(10+Math.round((m.progress||0)*65))+"%";}}
+ });
+ try{
+  const result=await worker.recognize(file,{rotateAuto:true});
+  const words=(result.data.words||[]).filter(w=>w.text&&w.text.trim()&&(w.confidence??0)>=20);
+  if(!words.length)throw Error("Tidak ada teks yang cukup jelas terdeteksi. Coba gambar lebih tajam, terang, dan tidak miring.");
+  const grouped=new Map();
+  for(const w of words){const key=[w.block_num,w.par_num,w.line_num].join("-");if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(w);}
+  const lines=[...grouped.values()].map(line=>line.sort((a,b)=>a.bbox.x0-b.bbox.x0)).sort((a,b)=>a[0].bbox.y0-b[0].bbox.y0);
+  const rows=lines.map(line=>{
+   const cells=[];let current="",right=null;
+   for(const w of line){
+    const gap=right===null?0:w.bbox.x0-right,avgChar=Math.max(4,(w.bbox.x1-w.bbox.x0)/Math.max(1,w.text.length));
+    if(current&&gap>Math.max(18,avgChar*2.8)){cells.push(current.trim());current=w.text;}
+    else current+=(current?" ":"")+w.text;
+    right=w.bbox.x1;
+   }
+   if(current)cells.push(current.trim());return cells;
+  }).filter(row=>row.some(Boolean));
+  const maxCols=Math.max(1,...rows.map(r=>r.length)),aoa=rows.map(r=>Array.from({length:maxCols},(_,i)=>r[i]||""));
+  const wb=XLSX.utils.book_new(),ws=XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"]=Array.from({length:maxCols},(_,i)=>({wch:Math.min(38,Math.max(12,...aoa.map(r=>String(r[i]||"").length+2)))}));
+  XLSX.utils.book_append_sheet(wb,ws,"Hasil OCR");
+  const info=XLSX.utils.aoa_to_sheet([["Informasi ekstraksi","Nilai"],["File sumber",file.name],["Bahasa OCR",language],["Rata-rata keyakinan OCR",Math.round(result.data.confidence||0)+"%"],["Baris hasil",rows.length],["Kolom maksimum",maxCols],["Catatan","Hasil OCR perlu diperiksa. Struktur kolom diperkirakan dari jarak teks; garis tabel, merged cells, warna, rumus, dan format asli tidak otomatis dipulihkan."]]);
+  XLSX.utils.book_append_sheet(wb,info,"Info OCR");
+  return {wb,rows:rows.length,cols:maxCols,confidence:Math.round(result.data.confidence||0)};
+ }finally{await worker.terminate();}
+}
+
 async function doRun(){
 if(busy||!selectedFiles.length)return;busy=true;processButton.disabled=true;$("#progress-wrap").hidden=false;$("#progress-bar").style.width="4%";$("#progress-text").textContent="Menyiapkan…";say("");
 const f=selectedFiles[0];
@@ -116,7 +153,8 @@ try{
  if(selectedFiles.reduce((n,x)=>n+x.size,0)>LIMITS.total)throw Error("Total file terlalu besar untuk diproses sekaligus.");
 if(["merge","split","extract","rotate","images","info","pdf-images","compress"].includes(activeTool)&&!window.PDFLib)throw Error("Library PDF belum termuat.");
 if(["docx-txt","docx-html"].includes(activeTool)&&!window.mammoth)throw Error("Library Word belum termuat.");
-if(["xlsx-csv","xlsx-json","csv-xlsx","xlsx-merge"].includes(activeTool)&&!window.XLSX)throw Error("Library Excel belum termuat.");
+if(["xlsx-csv","xlsx-json","csv-xlsx","xlsx-merge","jpg-xlsx"].includes(activeTool)&&!window.XLSX)throw Error("Library Excel belum termuat.");
+ if(activeTool==="jpg-xlsx"&&!window.Tesseract)throw Error("Library OCR belum termuat. Periksa koneksi internet dan muat ulang aplikasi.");
 if(activeTool==="merge"){const out=await PDFLib.PDFDocument.create();for(const file of selectedFiles){const src=await pdf(file);(await out.copyPages(src,src.getPageIndices())).forEach(p=>out.addPage(p));}download(await out.save(),"merged.pdf","application/pdf");}
 else if(["split","extract"].includes(activeTool)){const src=await pdf(f),out=await PDFLib.PDFDocument.create(),ix=ranges(rangeInput.value,src.getPageCount());(await out.copyPages(src,ix)).forEach(p=>out.addPage(p));download(await out.save(),"selected-pages.pdf","application/pdf");}
 else if(activeTool==="rotate"){const src=await pdf(f);src.getPages().forEach(p=>p.setRotation(PDFLib.degrees((p.getRotation().angle+90)%360)));download(await src.save(),"rotated.pdf","application/pdf");}
@@ -127,7 +165,8 @@ else if(activeTool==="compress"){const doc=await pdfjs(f);if(doc.numPages>250)th
 else if(activeTool==="docx-txt"){const res=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});download(res.value,f.name.replace(/\.docx$/i,"")+".txt","text/plain;charset=utf-8");say("Teks berhasil diekstrak. Tata letak dan gambar tidak disertakan.",true);}
 else if(activeTool==="docx-html"){const res=await mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()});const doc='<!doctype html><html lang="id"><meta charset="utf-8"><body>'+res.value+'</body></html>';download(doc,f.name.replace(/\.docx$/i,"")+".html","text/html;charset=utf-8");say("HTML berhasil dibuat. Tata letak kompleks mungkin berubah.",true);}
 else if(activeTool==="txt-docx"){const text=await f.text();download(await docxZip(text),f.name.replace(/\.txt$/i,"")+".docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document");say("Dokumen DOCX berhasil dibuat dari teks biasa.",true);}
-else if(activeTool==="xlsx-csv"||activeTool==="xlsx-json"){const wb=sheetBookFile===f&&sheetBook?sheetBook:XLSX.read(await f.arrayBuffer(),{type:"array",cellStyles:false,bookVBA:false}),name=$("#sheet-name").value||wb.SheetNames[0],ws=wb.Sheets[name];if(!ws)throw Error("Sheet tidak ditemukan.");if(activeTool==="xlsx-csv")download(XLSX.utils.sheet_to_csv(ws),name+".csv","text/csv;charset=utf-8");else download(JSON.stringify(XLSX.utils.sheet_to_json(ws,{defval:null}),null,2),name+".json","application/json");say("Sheet "+name+" berhasil diekspor.",true);}
+else if(activeTool==="jpg-xlsx"){const lang=$("#ocr-language").value;$("#progress-text").textContent="Memuat mesin OCR…";const out=await ocrToWorkbook(f,lang);XLSX.writeFile(out.wb,f.name.replace(/\.(jpe?g)$/i,"")+"_hasil-ocr.xlsx");say("Selesai: "+out.rows+" baris, hingga "+out.cols+" kolom. Keyakinan OCR "+out.confidence+"%. Periksa kembali hasil sebelum digunakan.",true);}
+ else if(activeTool==="xlsx-csv"||activeTool==="xlsx-json"){const wb=sheetBookFile===f&&sheetBook?sheetBook:XLSX.read(await f.arrayBuffer(),{type:"array",cellStyles:false,bookVBA:false}),name=$("#sheet-name").value||wb.SheetNames[0],ws=wb.Sheets[name];if(!ws)throw Error("Sheet tidak ditemukan.");if(activeTool==="xlsx-csv")download(XLSX.utils.sheet_to_csv(ws),name+".csv","text/csv;charset=utf-8");else download(JSON.stringify(XLSX.utils.sheet_to_json(ws,{defval:null}),null,2),name+".json","application/json");say("Sheet "+name+" berhasil diekspor.",true);}
 else if(activeTool==="csv-xlsx"){const wb=XLSX.read(await f.arrayBuffer(),{type:"string"});XLSX.writeFile(wb,f.name.replace(/\.(csv|txt)$/i,"")+".xlsx");say("Workbook Excel berhasil dibuat.",true);}
 else if(activeTool==="xlsx-merge"){const out=XLSX.utils.book_new();for(let i=0;i<selectedFiles.length;i++){await yieldUI();const wb=XLSX.read(await selectedFiles[i].arrayBuffer(),{type:"array",cellStyles:false,bookVBA:false});wb.SheetNames.forEach((n,j)=>{let name=(selectedFiles[i].name.replace(/\.[^.]+$/,"")+"_"+n).slice(0,31),base=name,k=1;while(out.SheetNames.includes(name))name=(base.slice(0,27)+"_"+k++).slice(0,31);XLSX.utils.book_append_sheet(out,XLSX.utils.aoa_to_sheet(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true})),name);});}XLSX.writeFile(out,"merged-workbooks.xlsx");say("Workbook digabungkan menjadi "+out.SheetNames.length+" sheet.",true);}
 else if(activeTool==="pptx-txt"){const zip=await JSZip.loadAsync(f),paths=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1]));if(!paths.length)throw Error("Tidak menemukan slide PPTX.");const lines=[];for(let i=0;i<paths.length;i++){const xml=await zip.file(paths[i]).async("text"),doc=new DOMParser().parseFromString(xml,"application/xml"),texts=[...doc.getElementsByTagName("a:t")].map(n=>n.textContent).filter(Boolean);lines.push("SLIDE "+(i+1)+"\n"+texts.join("\n"));}download(lines.join("\n\n"),f.name.replace(/\.pptx$/i,"")+".txt","text/plain;charset=utf-8");say("Teks dari "+paths.length+" slide berhasil diekstrak.",true);}
