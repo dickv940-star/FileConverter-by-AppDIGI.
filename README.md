@@ -85,3 +85,10 @@ Libraries load from public CDNs; an internet connection is required to load them
 - Pembuatan ZIP memakai STORE agar tidak menghabiskan CPU untuk mengompresi ulang format yang umumnya sudah terkompresi.
 - Ini mengurangi bottleneck backend, tetapi bukan jaminan bebas lag/error pada jutaan pengguna. Kapasitas distribusi statis/CDN, batas bandwidth, cache, ketersediaan CDN library, dan perangkat klien tetap perlu dipantau.
 - Belum ada uji beban jutaan pengguna atau uji lintas-browser menyeluruh. Sebelum promosi skala besar, lakukan pengujian nyata pada perangkat kelas rendah/menengah dan pantau Pages/CDN analytics.
+
+
+### JPG/JPEG ke Excel (OCR)
+- Foto atau screenshot JPG/JPEG diproses menggunakan Tesseract.js OCR di browser; bahasa Indonesia dan Inggris tersedia.
+- Teks dikenali dan disusun menjadi baris/kolom perkiraan berdasarkan posisi kata pada gambar, kemudian diekspor ke workbook XLSX yang dapat diedit.
+- Ini bukan sekadar mengganti ekstensi. Namun OCR bukan pemulihan workbook asli: garis tabel, merged cells, warna, rumus, format angka, dan layout kompleks tidak otomatis dipulihkan. Hasil wajib diperiksa.
+- Mesin OCR dan data bahasa dimuat dari CDN saat digunakan pertama kali. File gambar tidak diunggah ke server aplikasi; pemrosesan OCR terjadi di perangkat pengguna.
