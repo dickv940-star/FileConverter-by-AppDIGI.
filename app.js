@@ -157,7 +157,7 @@ async function pdfToWorkbook(doc,file,language,scale,pageIndexes){
    let rows=[],confidence=100;
    if(nativeChars>=15){rows=nativePdfRows(native);}
    if(!rows.length){
-    if(!worker){$("#progress-text").textContent="Memuat mesin OCR…";worker=await makeOcrWorker(language);}
+    if(!worker){if(!window.Tesseract)throw Error("Library OCR belum termuat. Periksa koneksi internet dan muat ulang aplikasi.");$("#progress-text").textContent="Memuat mesin OCR…";worker=await makeOcrWorker(language);}
     const canvas=await canvasPage(doc,pageNo,scale);
     try{const result=await worker.recognize(canvas,{rotateAuto:true});rows=wordsToGrid(result.data.words||[],canvas.width);confidence=Math.round(result.data.confidence||0);}
     finally{canvas.width=1;canvas.height=1;}
@@ -177,7 +177,7 @@ try{
 if(["merge","split","extract","rotate","images","info","pdf-images","compress"].includes(activeTool)&&!window.PDFLib)throw Error("Library PDF belum termuat.");
 if(["docx-txt","docx-html"].includes(activeTool)&&!window.mammoth)throw Error("Library Word belum termuat.");
 if(["xlsx-csv","xlsx-json","csv-xlsx","xlsx-merge","jpg-xlsx","pdf-xlsx"].includes(activeTool)&&!window.XLSX)throw Error("Library Excel belum termuat.");
- if(["jpg-xlsx","pdf-xlsx"].includes(activeTool)&&!window.Tesseract)throw Error("Library OCR belum termuat. Periksa koneksi internet dan muat ulang aplikasi.");
+ if(activeTool==="jpg-xlsx"&&!window.Tesseract)throw Error("Library OCR belum termuat. Periksa koneksi internet dan muat ulang aplikasi.");
 if(activeTool==="merge"){const out=await PDFLib.PDFDocument.create();for(const file of selectedFiles){const src=await pdf(file);(await out.copyPages(src,src.getPageIndices())).forEach(p=>out.addPage(p));}download(await out.save(),"merged.pdf","application/pdf");}
 else if(["split","extract"].includes(activeTool)){const src=await pdf(f),out=await PDFLib.PDFDocument.create(),ix=ranges(rangeInput.value,src.getPageCount());(await out.copyPages(src,ix)).forEach(p=>out.addPage(p));download(await out.save(),"selected-pages.pdf","application/pdf");}
 else if(activeTool==="rotate"){const src=await pdf(f);src.getPages().forEach(p=>p.setRotation(PDFLib.degrees((p.getRotation().angle+90)%360)));download(await src.save(),"rotated.pdf","application/pdf");}
