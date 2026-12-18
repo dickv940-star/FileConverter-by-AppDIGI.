@@ -321,7 +321,8 @@ async function extractPdfPlainText(file){
  if(line.trim())parts.push(line.trim());parts.push("\n---\n");}
  return parts.join("\n");
 }
-\nasync function doRun(){
+
+async function doRun(){
 if(busy||!selectedFiles.length)return;busy=true;processButton.disabled=true;$("#progress-wrap").hidden=false;$("#progress-bar").style.width="4%";$("#progress-text").textContent="Menyiapkan…";say("");
 const f=selectedFiles[0];
 try{
