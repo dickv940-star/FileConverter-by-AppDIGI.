@@ -114,15 +114,69 @@ return z.generateAsync({type:"blob"});
 }
 
 function wordsToGrid(words,pageWidth){
- const grouped=new Map();
- for(const w of words){if(!w.text||!w.text.trim()||(w.confidence??100)<20)continue;const key=[w.block_num||0,w.par_num||0,w.line_num||0].join("-");if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(w);}
- const lines=[...grouped.values()].map(line=>line.sort((a,b)=>a.bbox.x0-b.bbox.x0)).sort((a,b)=>a[0].bbox.y0-b[0].bbox.y0);
- const raw=lines.map(line=>{const cells=[];let current="",right=null,left=0;for(const w of line){const gap=right===null?0:w.bbox.x0-right,avgChar=Math.max(4,(w.bbox.x1-w.bbox.x0)/Math.max(1,w.text.length));if(current&&gap>Math.max(18,avgChar*2.8)){cells.push({text:current.trim(),x:left});current=w.text;left=w.bbox.x0;}else{if(!current)left=w.bbox.x0;current+=(current?" ":"")+w.text;}right=w.bbox.x1;}if(current)cells.push({text:current.trim(),x:left});return cells;}).filter(r=>r.length);
- const starts=raw.flatMap(r=>r.map(c=>c.x)).sort((a,b)=>a-b),tol=Math.max(22,pageWidth*.018),anchors=[];
- for(const x of starts){const last=anchors[anchors.length-1];if(last&&x-last.mean<=tol){last.values.push(x);last.mean=last.values.reduce((s,v)=>s+v,0)/last.values.length;}else anchors.push({mean:x,values:[x]});}
- const cols=anchors;
- const rows=raw.map(line=>{const row=Array(cols.length).fill("");for(const cell of line){let best=0,dist=Infinity;cols.forEach((a,i)=>{const d=Math.abs(a.mean-cell.x);if(d<dist){dist=d;best=i;}});if(row[best])row[best]+=" "+cell.text;else row[best]=cell.text;}return row;});
- return rows.filter(r=>r.some(Boolean));
+ const grouped=new Map(),valid=[];
+ for(const w of words){
+  if(!w.text||!w.text.trim()||(w.confidence??100)<20||!w.bbox)continue;
+  const b=w.bbox;
+  if(!Number.isFinite(b.x0)||!Number.isFinite(b.x1)||!Number.isFinite(b.y0)||!Number.isFinite(b.y1))continue;
+  valid.push(w);
+  const key=[w.block_num||0,w.par_num||0,w.line_num||0].join("-");
+  if(!grouped.has(key))grouped.set(key,[]);
+  grouped.get(key).push(w);
+ }
+ if(!valid.length)return [];
+ const heights=valid.map(w=>Math.max(1,w.bbox.y1-w.bbox.y0)).sort((a,b)=>a-b);
+ const medianHeight=heights[Math.floor(heights.length/2)]||10;
+ const lines=[...grouped.values()]
+  .map(line=>line.sort((a,b)=>a.bbox.x0-b.bbox.x0))
+  .sort((a,b)=>a[0].bbox.y0-b[0].bbox.y0);
+ const raw=lines.map(line=>{
+  const cells=[];let current="",right=null,left=0;
+  for(const w of line){
+   const gap=right===null?0:w.bbox.x0-right;
+   const charWidth=Math.max(3,(w.bbox.x1-w.bbox.x0)/Math.max(1,w.text.trim().length));
+   const splitAt=Math.max(12,medianHeight*.9,charWidth*2.4);
+   if(current&&gap>splitAt){
+    cells.push({text:current.trim(),x:left,right});
+    current=w.text.trim();left=w.bbox.x0;
+   }else{
+    if(!current)left=w.bbox.x0;
+    current+=(current?" ":"")+w.text.trim();
+   }
+   right=w.bbox.x1;
+  }
+  if(current)cells.push({text:current.trim(),x:left,right});
+  return cells;
+ }).filter(row=>row.length);
+ if(!raw.length)return [];
+ const starts=raw.flatMap(row=>row.map(cell=>cell.x)).sort((a,b)=>a-b);
+ const tolerance=Math.max(10,Math.min(36,Math.max(pageWidth*.008,medianHeight*1.35)));
+ const anchors=[];
+ for(const x of starts){
+  let best=null,bestDistance=Infinity;
+  for(const anchor of anchors){
+   const d=Math.abs(anchor.mean-x);
+   if(d<=tolerance&&d<bestDistance){best=anchor;bestDistance=d;}
+  }
+  if(best){best.values.push(x);best.mean=best.values.reduce((sum,v)=>sum+v,0)/best.values.length;}
+  else anchors.push({mean:x,values:[x]});
+ }
+ anchors.sort((a,b)=>a.mean-b.mean);
+ const rows=raw.map(line=>{
+  const row=Array(anchors.length).fill("");
+  for(const cell of line){
+   const ranked=anchors.map((a,i)=>({i,d:Math.abs(a.mean-cell.x)})).sort((a,b)=>a.d-b.d);
+   let chosen=ranked.find(candidate=>candidate.d<=tolerance&&row[candidate.i]==="");
+   if(!chosen)chosen=ranked.find(candidate=>candidate.d<=tolerance);
+   if(!chosen)chosen=ranked[0];
+   if(chosen){
+    const i=chosen.i;
+    row[i]=row[i]?row[i]+" "+cell.text:cell.text;
+   }
+  }
+  return row;
+ }).filter(row=>row.some(Boolean));
+ return rows;
 }
 function makeOcrWorker(language){
  return Tesseract.createWorker(language,1,{workerPath:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",corePath:"https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core.wasm.js",langPath:"https://tessdata.projectnaptha.com/4.0.0",logger:m=>{if(m.status==="recognizing text"){$("#progress-text").textContent="Mengenali teks "+Math.round((m.progress||0)*100)+"%";$("#progress-bar").style.width=(10+Math.round((m.progress||0)*65))+"%";}}});

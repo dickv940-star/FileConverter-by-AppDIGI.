@@ -109,3 +109,10 @@ Libraries load from public CDNs; an internet connection is required to load them
 - Pengguna dapat berpindah antarhalaman/sheet dan mengedit teks atau angka langsung pada sel.
 - Tombol **Unduh Excel** menyusun workbook dari isi tabel yang sudah dikoreksi. Sheet ringkasan OCR tetap disertakan.
 - Koreksi manual membantu mengatasi salah baca OCR, tetapi tidak merekonstruksi format visual, rumus, border, atau struktur tabel kompleks dari dokumen sumber.
+
+
+### Peningkatan pembacaan struktur tabel OCR
+- Pengelompokan OCR sekarang memakai ambang jarak adaptif terhadap tinggi karakter, bukan satu ambang tetap untuk semua ukuran gambar.
+- Posisi awal kolom dikelompokkan dengan toleransi yang dibatasi agar kolom berdekatan tidak mudah tergabung pada gambar resolusi besar.
+- Penempatan sel memakai kandidat kolom terdekat dan menghindari menimpa sel lain pada baris yang sama.
+- Tetap merupakan estimasi tata letak; hasil tabel harus ditinjau dan dikoreksi di pratinjau sebelum digunakan.
