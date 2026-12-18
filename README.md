@@ -31,3 +31,20 @@ The repository is configured as a static site. Enable GitHub Pages from the `mai
 
 ## Project scope
 This repository is independent from other AppDIGI/VANNDIK applications.
+
+
+## Fitur PDF tambahan
+
+- **PDF ke JPG/PNG**: merender seluruh halaman atau rentang tertentu, dengan pilihan format dan skala render 1.5×, 2×, atau 3×. Hasil beberapa halaman dikemas ke ZIP.
+- **Kompres PDF**: membuat ulang setiap halaman sebagai JPEG pada kualitas dan skala terpilih, lalu menyusun kembali dokumen PDF.
+
+### Catatan penting kompresi
+
+Fitur kompresi saat ini menggunakan rasterisasi halaman. Teks, tautan, formulir, layer, dan elemen vektor pada PDF sumber tidak dipertahankan sebagai objek yang dapat diedit atau dicari. Hasil kompresi juga tidak dijamin selalu lebih kecil; PDF berbasis teks atau grafis sederhana dapat menjadi lebih besar. Pengguna diberi peringatan sebelum memproses dan melihat perbandingan ukuran file setelah proses.
+
+## Library browser tambahan
+
+- PDF.js untuk membaca dan merender halaman PDF.
+- JSZip untuk mengemas ekspor gambar multi-halaman.
+
+Library dimuat dari CDN saat aplikasi dibuka. Setelah library termuat, pemrosesan dokumen berlangsung di browser dan file tidak dikirim ke server aplikasi.
