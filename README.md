@@ -133,3 +133,23 @@ Libraries load from public CDNs; an internet connection is required to load them
 - **OCR PDF** menambahkan lapisan teks tak terlihat pada halaman scan, sehingga tampilan halaman tetap dipertahankan sementara teks dapat dicari dan disalin. Halaman yang sudah memiliki lapisan teks dilewati. Bahasa Indonesia/Inggris tersedia; maksimal 20 halaman per proses.
 - OCR memakai Tesseract.js di browser dan PDF.js untuk merender halaman. Hasil OCR dapat salah mengenali karakter/angka dan perlu diperiksa.
 - Semua pemrosesan berlangsung lokal di browser. Resolusi OCR, batas halaman, memori perangkat, serta dukungan font standar PDF membatasi hasil; teks dengan karakter di luar encoding font standar dapat dilewati.
+
+
+## Fitur PDF lanjutan yang ditambahkan
+
+Fitur berikut tersedia pada antarmuka dan diproses lokal di browser:
+
+- **Atur dokumen**: hapus halaman, susun ulang halaman, scan gambar ke PDF, dan bandingkan jumlah serta dimensi halaman dua PDF.
+- **Edit dasar**: tambah nomor halaman, watermark teks, crop box, dan tambah teks overlay.
+- **Formulir dan tanda tangan visual**: isi field teks/checkbox yang sudah ada pada PDF; tambahkan tanda tangan berbasis teks. Tanda tangan ini bukan tanda tangan digital tersertifikasi.
+- **Redaksi PDF**: menutup area tertentu secara permanen dengan merasterisasi semua halaman. Karena itu, teks yang dapat dicari, tautan, formulir, dan elemen vektor hilang; hasil visual bergantung pada resolusi render. Gunakan salinan dokumen.
+- **Konversi berbasis teks**: PDF ke Word/Markdown/PowerPoint serta Word/Excel/PowerPoint/HTML ke PDF. Fitur-fitur ini mengekstrak teks dan tidak menjanjikan rekonstruksi layout, gambar, tabel kompleks, animasi, grafik, atau format asli.
+- **Ringkas PDF**: ringkasan ekstraktif berbasis frekuensi kalimat secara lokal. Ini bukan AI generatif dan hasil harus diperiksa.
+
+### Batasan yang masih berlaku
+
+- **Protect PDF / Unlock PDF** belum diaktifkan: enkripsi dan dekripsi harus memakai implementasi kriptografi PDF yang benar, bukan sekadar mengunci antarmuka atau mengganti metadata.
+- **PDF/A** belum diaktifkan karena konversi PDF/A memerlukan embedding font, metadata XMP, profil warna/output intent, serta validasi kepatuhan.
+- **Terjemahan PDF** belum diaktifkan karena belum tersedia mesin terjemahan offline yang layak untuk bahasa yang dipilih. File tidak akan dikirim ke layanan pihak ketiga.
+- Perbandingan PDF saat ini memeriksa jumlah dan dimensi halaman, bukan perbedaan visual/teks secara menyeluruh.
+- Tanda tangan teks bukan tanda tangan digital berbasis sertifikat. Redaksi merasterisasi halaman agar area yang ditutup tidak tertinggal di layer teks.
