@@ -15,6 +15,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
   <script defer src="./app.js"></script>
 </head>
@@ -78,6 +79,8 @@
             <button class="tool-card" data-tool="xlsx-merge" data-category="excel"><span class="tool-icon green">X</span><span class="tool-name">Gabungkan Excel</span><span class="tool-desc">Satukan workbook sebagai sheet terpisah.</span><span class="tool-arrow">↗</span></button>
             <button class="tool-card" data-tool="pptx-txt" data-category="slides"><span class="tool-icon coral">P</span><span class="tool-name">PowerPoint ke TXT</span><span class="tool-desc">Ekstrak teks dari slide PPTX.</span><span class="tool-arrow">↗</span></button>
             <button class="tool-card" data-tool="image-convert" data-category="images"><span class="tool-icon amber">▧</span><span class="tool-name">Konversi gambar</span><span class="tool-desc">Ubah JPG, PNG, atau WebP antarformat.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="heic-jpeg" data-category="images"><span class="tool-icon amber">▧</span><span class="tool-name">HEIC ke JPEG</span><span class="tool-desc">Ubah foto iPhone/iPad HEIC atau HEIF menjadi JPEG kualitas maksimum.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="webp-jpeg" data-category="images"><span class="tool-icon amber">▧</span><span class="tool-name">WebP ke JPEG</span><span class="tool-desc">Konversi WebP ke JPEG kualitas maksimum dengan dimensi asli.</span><span class="tool-arrow">↗</span></button>
             <button class="tool-card" data-tool="make-zip" data-category="archive"><span class="tool-icon slate">▣</span><span class="tool-name">Buat ZIP</span><span class="tool-desc">Kemas beberapa file menjadi satu arsip ZIP.</span><span class="tool-arrow">↗</span></button>
           </div>
           <div class="coming-note"><span>✦</span><span><b>Privasi dan performa.</b> File diproses pada perangkat pengguna, bukan dikirim ke server aplikasi. Batas file diterapkan untuk membantu mencegah tab browser kehabisan memori. Konversi Office kompleks, OCR, dan editor lanjutan menyusul.</span></div>

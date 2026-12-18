@@ -24,6 +24,8 @@ compress:{title:"Kompres PDF",desc:"Optimalkan ukuran dengan merender halaman me
 "xlsx-merge":{title:"Gabungkan Excel",desc:"Satukan beberapa workbook, setiap sheet menjadi tab terpisah.",accept:".xlsx,.xls",multiple:true,min:2,group:"Excel"},
 "pptx-txt":{title:"PowerPoint ke TXT",desc:"Ekstrak teks dari slide PPTX menjadi satu file teks.",accept:".pptx",group:"PowerPoint"},
 "image-convert":{title:"Konversi gambar",desc:"Ubah gambar menjadi JPG, PNG, atau WebP.",accept:".jpg,.jpeg,.png,.webp",multiple:true,custom:"image",group:"Gambar"},
+ "heic-jpeg":{title:"HEIC ke JPEG",desc:"Konversi foto HEIC/HEIF dari iPhone atau iPad menjadi JPEG kualitas maksimum.",accept:".heic,.heif",multiple:true,group:"Gambar"},
+ "webp-jpeg":{title:"WebP ke JPEG",desc:"Konversi gambar WebP menjadi JPEG kualitas maksimum dengan dimensi piksel asli.",accept:".webp",multiple:true,group:"Gambar"},
 "make-zip":{title:"Buat arsip ZIP",desc:"Pilih beberapa file untuk dikemas menjadi satu arsip ZIP.",accept:"*/*",multiple:true,min:1,group:"Arsip"}
 };
 const size=b=>b<1048576?(b/1024).toFixed(1)+" KB":(b/1048576).toFixed(2)+" MB";
@@ -67,7 +69,7 @@ for(const f of files){
  if(!valid(f)){say("Format tidak didukung: "+f.name);rejected++;continue;}
  const limit=activeTool==="pdf-images"||activeTool==="compress"?LIMITS.rasterFile:
    activeTool==="pdf-xlsx"?LIMITS.rasterFile:activeTool==="jpg-xlsx"?LIMITS.imageFile:["docx-txt","docx-html","txt-docx","xlsx-csv","xlsx-json","csv-xlsx","xlsx-merge","pptx-txt"].includes(activeTool)?LIMITS.officeFile:
-   activeTool==="image-convert"||activeTool==="images"?LIMITS.imageFile:
+   ["image-convert","heic-jpeg","webp-jpeg","images"].includes(activeTool)?LIMITS.imageFile:
    activeTool==="make-zip"?LIMITS.total:LIMITS.defaultFile;
  if(f.size>limit){say("File "+f.name+" terlalu besar untuk mode ini. Batas yang disarankan: "+size(limit)+".");rejected++;continue;}
  if(!d.multiple&&selectedFiles.length){selectedFiles=[];sheetBook=null;sheetBookFile=null;}
@@ -267,7 +269,7 @@ try{
 if(["merge","split","extract","rotate","images","info","pdf-images","compress"].includes(activeTool)&&!window.PDFLib)throw Error("Library PDF belum termuat.");
 if(["docx-txt","docx-html"].includes(activeTool)&&!window.mammoth)throw Error("Library Word belum termuat.");
 if(["xlsx-csv","xlsx-json","csv-xlsx","xlsx-merge","jpg-xlsx","pdf-xlsx"].includes(activeTool)&&!window.XLSX)throw Error("Library Excel belum termuat. Periksa koneksi internet atau muat ulang aplikasi.");
-if(["pdf-images","txt-docx","pptx-txt","image-convert","make-zip"].includes(activeTool)&&!window.JSZip)throw Error("Library ZIP belum termuat. Periksa koneksi internet atau muat ulang aplikasi.");
+if(["pdf-images","txt-docx","pptx-txt","image-convert","heic-jpeg","webp-jpeg","make-zip"].includes(activeTool)&&!window.JSZip)throw Error("Library ZIP belum termuat. Periksa koneksi internet atau muat ulang aplikasi.");
  if(activeTool==="jpg-xlsx"&&!window.Tesseract)throw Error("Library OCR belum termuat. Periksa koneksi internet dan muat ulang aplikasi.");
 if(activeTool==="merge"){const out=await PDFLib.PDFDocument.create();for(const file of selectedFiles){const src=await pdf(file);(await out.copyPages(src,src.getPageIndices())).forEach(p=>out.addPage(p));}download(await out.save(),"merged.pdf","application/pdf");}
 else if(["split","extract"].includes(activeTool)){const src=await pdf(f),out=await PDFLib.PDFDocument.create(),ix=ranges(rangeInput.value,src.getPageCount());(await out.copyPages(src,ix)).forEach(p=>out.addPage(p));download(await out.save(),"selected-pages.pdf","application/pdf");}
@@ -286,6 +288,48 @@ else if(activeTool==="csv-xlsx"){const wb=XLSX.read(await f.arrayBuffer(),{type:
 else if(activeTool==="xlsx-merge"){const out=XLSX.utils.book_new();for(let i=0;i<selectedFiles.length;i++){await yieldUI();const wb=XLSX.read(await selectedFiles[i].arrayBuffer(),{type:"array",cellStyles:false,bookVBA:false});wb.SheetNames.forEach((n,j)=>{let name=(selectedFiles[i].name.replace(/\.[^.]+$/,"")+"_"+n).slice(0,31),base=name,k=1;while(out.SheetNames.includes(name))name=(base.slice(0,27)+"_"+k++).slice(0,31);XLSX.utils.book_append_sheet(out,XLSX.utils.aoa_to_sheet(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true})),name);});}XLSX.writeFile(out,"merged-workbooks.xlsx");say("Workbook digabungkan menjadi "+out.SheetNames.length+" sheet.",true);}
 else if(activeTool==="pptx-txt"){const zip=await JSZip.loadAsync(f),paths=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1]));if(!paths.length)throw Error("Tidak menemukan slide PPTX.");const lines=[];for(let i=0;i<paths.length;i++){const xml=await zip.file(paths[i]).async("text"),doc=new DOMParser().parseFromString(xml,"application/xml"),texts=[...doc.getElementsByTagName("a:t")].map(n=>n.textContent).filter(Boolean);lines.push("SLIDE "+(i+1)+"\n"+texts.join("\n"));}download(lines.join("\n\n"),f.name.replace(/\.pptx$/i,"")+".txt","text/plain;charset=utf-8");say("Teks dari "+paths.length+" slide berhasil diekstrak.",true);}
 else if(activeTool==="image-convert"){const fmt=$("#image-output").value,q=+$("#image-quality").value,zip=new JSZip();for(const file of selectedFiles){await yieldUI();const url=URL.createObjectURL(file);try{const img=await new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error("Gambar tidak dapat dibaca: "+file.name));im.src=url;}),pixels=img.naturalWidth*img.naturalHeight;if(pixels>32000000)throw Error("Resolusi gambar "+file.name+" terlalu besar (maksimum 32 megapiksel).");const c=document.createElement("canvas");c.width=img.naturalWidth;c.height=img.naturalHeight;const ctx=c.getContext("2d");if(!ctx)throw Error("Canvas tidak tersedia.");if(fmt==="image/jpeg"){ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);}ctx.drawImage(img,0,0);const blob=await new Promise(r=>c.toBlob(r,fmt,q));if(!blob)throw Error("Format gambar tidak didukung browser.");const suffix=fmt==="image/jpeg"?"jpg":fmt==="image/png"?"png":"webp";zip.file(file.name.replace(/\.[^.]+$/,"")+"."+suffix,blob);c.width=1;c.height=1;}finally{URL.revokeObjectURL(url);}}download(await zip.generateAsync({type:"blob"}),"converted-images.zip","application/zip");say("Berhasil mengonversi "+selectedFiles.length+" gambar.",true);}
+else if(activeTool==="heic-jpeg"){
+ if(typeof window.heic2any!=="function")throw Error("Mesin konversi HEIC belum termuat. Periksa koneksi internet, lalu muat ulang halaman.");
+ const zip=new JSZip();
+ for(let i=0;i<selectedFiles.length;i++){
+  await yieldUI();const file=selectedFiles[i];$("#progress-text").textContent="Mengonversi HEIC "+(i+1)+" dari "+selectedFiles.length+"…";
+  let converted;
+  try{converted=await window.heic2any({blob:file,toType:"image/jpeg",quality:1});}
+  catch(error){throw Error("Gagal membaca "+file.name+". Pastikan file HEIC/HEIF valid dan tidak rusak. Detail: "+(error?.message||"codec tidak dapat membaca file."));}
+  const outputs=Array.isArray(converted)?converted:[converted];
+  if(!outputs.length)throw Error("Tidak ada gambar JPEG yang dihasilkan dari "+file.name+".");
+  outputs.forEach((blob,index)=>{
+   if(!(blob instanceof Blob)||blob.type!=="image/jpeg"||!blob.size)throw Error("Hasil konversi HEIC tidak valid untuk "+file.name+".");
+   const base=file.name.replace(/\.(heic|heif)$/i,""),suffix=outputs.length>1?"-"+(index+1):"";
+   zip.file(base+suffix+".jpg",blob);
+  });
+  $("#progress-bar").style.width=Math.round((i+1)/selectedFiles.length*80)+"%";
+ }
+ download(await zip.generateAsync({type:"blob"}),"heic-to-jpeg.zip","application/zip");
+ say("Berhasil mengonversi "+selectedFiles.length+" file HEIC/HEIF ke JPEG kualitas maksimum. Hasil diunduh sebagai ZIP.",true);
+}
+else if(activeTool==="webp-jpeg"){
+ const zip=new JSZip();
+ for(let i=0;i<selectedFiles.length;i++){
+  await yieldUI();const file=selectedFiles[i],url=URL.createObjectURL(file);$("#progress-text").textContent="Mengonversi WebP "+(i+1)+" dari "+selectedFiles.length+"…";
+  try{
+   const img=await new Promise((resolve,reject)=>{const el=new Image();el.onload=()=>resolve(el);el.onerror=()=>reject(Error("Browser tidak dapat membaca gambar WebP."));el.src=url;});
+   const width=img.naturalWidth,height=img.naturalHeight;
+   if(!width||!height)throw Error("Dimensi gambar WebP tidak valid: "+file.name+".");
+   if(width*height>32000000)throw Error("Resolusi "+file.name+" melebihi batas aman 32 megapiksel.");
+   const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+   const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas tidak tersedia untuk "+file.name+".");
+   ctx.fillStyle="#fff";ctx.fillRect(0,0,width,height);ctx.drawImage(img,0,0,width,height);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",1));
+   canvas.width=1;canvas.height=1;
+   if(!blob||blob.type!=="image/jpeg"||!blob.size)throw Error("Browser gagal membuat JPEG dari "+file.name+".");
+   zip.file(file.name.replace(/\.webp$/i,"")+".jpg",blob);
+  }finally{URL.revokeObjectURL(url);}
+  $("#progress-bar").style.width=Math.round((i+1)/selectedFiles.length*80)+"%";
+ }
+ download(await zip.generateAsync({type:"blob"}),"webp-to-jpeg.zip","application/zip");
+ say("Berhasil mengonversi "+selectedFiles.length+" gambar WebP ke JPEG kualitas maksimum. Dimensi piksel dipertahankan.",true);
+}
 else if(activeTool==="make-zip"){const zip=new JSZip();selectedFiles.forEach(file=>zip.file(file.name,file));download(await zip.generateAsync({type:"blob",compression:"STORE"}),"files-archive.zip","application/zip");say(selectedFiles.length+" file berhasil dikemas.",true);}
 $("#progress-bar").style.width="100%";$("#progress-text").textContent="Selesai";
 }catch(e){console.error(e);say(e.message||"Gagal memproses file.");}

@@ -116,3 +116,11 @@ Libraries load from public CDNs; an internet connection is required to load them
 - Posisi awal kolom dikelompokkan dengan toleransi yang dibatasi agar kolom berdekatan tidak mudah tergabung pada gambar resolusi besar.
 - Penempatan sel memakai kandidat kolom terdekat dan menghindari menimpa sel lain pada baris yang sama.
 - Tetap merupakan estimasi tata letak; hasil tabel harus ditinjau dan dikoreksi di pratinjau sebelum digunakan.
+
+
+## Konversi HEIC dan WebP ke JPEG
+
+- **HEIC/HEIF ke JPEG** menggunakan heic2any 0.0.4 (MIT) di browser. Mendukung beberapa file sekaligus; hasil dikemas menjadi ZIP. Metadata EXIF tidak dijamin ikut dipertahankan oleh library.
+- **WebP ke JPEG** menggunakan browser Canvas dengan kualitas JPEG maksimum (quality 1), mempertahankan dimensi piksel sumber. Area transparan WebP diisi putih karena JPEG tidak mendukung transparansi.
+- Kedua fitur dibatasi mengikuti batas file gambar dan perangkat/browser. JPEG tetap merupakan format lossy; kualitas maksimum mengurangi penurunan tambahan, tetapi tidak mengembalikan detail yang tidak ada pada sumber.
+- HEIC memerlukan library codec yang dimuat dari CDN; koneksi internet diperlukan saat pertama kali membuka aplikasi.
