@@ -76,3 +76,12 @@ Library dimuat dari CDN saat aplikasi dibuka. Setelah library termuat, pemrosesa
 - Mammoth.js for DOCX text and HTML extraction.
 
 Libraries load from public CDNs; an internet connection is required to load them. File processing runs locally in the browser, without an AppDIGI file-upload endpoint.
+
+
+## Performa, batas aman, dan skalabilitas
+- Pemrosesan file berlangsung di browser pengguna; aplikasi statis tidak menerima unggahan file ke backend. Trafik konversi tidak menjadi beban CPU server aplikasi.
+- Batas awal sisi browser: maksimal 25 file per proses, total 250 MB, dan batas file individual sesuai jenis operasi. PDF rasterisasi dibatasi 40 MB; dokumen Office 40 MB; gambar 25 MB dan 32 megapiksel.
+- Render halaman PDF membatasi ukuran kanvas sekitar 16 megapiksel dan sisi 8192 px untuk menekan lonjakan memori. Batas aktual tetap bergantung pada browser dan perangkat.
+- Pembuatan ZIP memakai STORE agar tidak menghabiskan CPU untuk mengompresi ulang format yang umumnya sudah terkompresi.
+- Ini mengurangi bottleneck backend, tetapi bukan jaminan bebas lag/error pada jutaan pengguna. Kapasitas distribusi statis/CDN, batas bandwidth, cache, ketersediaan CDN library, dan perangkat klien tetap perlu dipantau.
+- Belum ada uji beban jutaan pengguna atau uji lintas-browser menyeluruh. Sebelum promosi skala besar, lakukan pengujian nyata pada perangkat kelas rendah/menengah dan pantau Pages/CDN analytics.
