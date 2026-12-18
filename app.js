@@ -1,7 +1,7 @@
 (() => {
 "use strict";
 const $=s=>document.querySelector(s),modal=$("#tool-modal"),input=$("#file-input"),list=$("#file-list"),processButton=$("#process-button"),message=$("#modal-message"),rangeInput=$("#page-range"),optionsRow=$("#options-row"),customOptions=$("#custom-options"),processingNote=$("#processing-note");
-let activeTool="merge",selectedFiles=[],busy=false,sheetBook=null,sheetBookFile=null;
+let activeTool="merge",selectedFiles=[],busy=false,sheetBook=null,sheetBookFile=null,pendingOcr=null,previewPage=0;
 const LIMITS={files:25,total:250*1024*1024,defaultFile:100*1024*1024,rasterFile:40*1024*1024,officeFile:40*1024*1024,imageFile:25*1024*1024};
 const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
 const defs={
@@ -47,7 +47,7 @@ optionsRow.hidden=!d.range;rangeInput.value="";addCustom(d.custom);
 processingNote.hidden=!d.custom;
 processingNote.textContent=d.custom==="compress"?"Peringatan: halaman dirasterisasi menjadi gambar. Teks tidak lagi bisa dicari/dipilih dan hasil tidak selalu lebih kecil.":d.custom==="pdfimages"?"Hasil multi-halaman diunduh sebagai ZIP. Resolusi tinggi menggunakan lebih banyak memori.":d.custom==="sheet"?"Pilih sheet setelah file Excel dimuat.":d.custom==="image"?"Konversi gambar dilakukan melalui canvas browser. Metadata khusus gambar mungkin tidak dipertahankan.":(d.custom==="ocr"||d.custom==="pdfocr")?"OCR berjalan di browser. Data bahasa akan diunduh saat pertama digunakan; tabel dengan garis/batas yang samar mungkin perlu dirapikan setelah dibuka di Excel.":"";
 $("#accepted-types").textContent=d.accept==="*/*"?"Semua jenis file · Arsip ZIP":d.accept.replaceAll(","," · ")+" · Diproses di browser";
-$("#progress-wrap").hidden=true;say("");render();modal.hidden=false;document.body.style.overflow="hidden";
+$("#progress-wrap").hidden=true;$("#ocr-preview").hidden=true;$("#drop-zone").hidden=false;$("#file-list").hidden=false;optionsRow.hidden=!d.range;customOptions.hidden=!d.custom;processingNote.hidden=!d.custom;processButton.hidden=false;$("#cancel-button").textContent="Batal";pendingOcr=null;previewPage=0;say("");render();modal.hidden=false;document.body.style.overflow="hidden";
 }
 function closeTool(){if(busy)return;modal.hidden=true;document.body.style.overflow="";}
 function render(){
@@ -132,7 +132,7 @@ function workbookFromOcr(pages,file,language){
  pages.forEach(p=>{if(!p.rows.length)return;const aoa=p.rows.map(r=>Array.from({length:p.cols},(_,i)=>r[i]||"")),ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=Array.from({length:p.cols},(_,i)=>({wch:Math.min(40,Math.max(12,...aoa.map(r=>String(r[i]||"").length+2)))}));XLSX.utils.book_append_sheet(wb,ws,("Halaman "+p.page).slice(0,31));totalRows+=p.rows.length;confidenceTotal+=p.confidence;confidenceCount++;});
  if(!confidenceCount)throw Error("Tidak ada teks yang cukup jelas terdeteksi. Coba dokumen yang lebih tajam atau tidak miring.");
  const info=XLSX.utils.aoa_to_sheet([["Informasi ekstraksi","Nilai"],["File sumber",file.name],["Bahasa OCR",language],["Halaman diproses",pages.map(p=>p.page).join(", ")],["Total baris",totalRows],["Keyakinan rata-rata OCR",Math.round(confidenceTotal/confidenceCount)+"%"],["Catatan","Setiap halaman menjadi sheet tersendiri. Kolom diperkirakan dari posisi teks; garis tabel, merged cells, warna, rumus, format angka dan layout asli tidak dipulihkan. OCR dapat keliru membaca angka atau karakter."]]);
- XLSX.utils.book_append_sheet(wb,info,"Ringkasan OCR");return {wb,rows:totalRows,pages:confidenceCount,confidence:Math.round(confidenceTotal/confidenceCount)};
+ XLSX.utils.book_append_sheet(wb,info,"Ringkasan OCR");return {wb,rows:totalRows,pages:confidenceCount,confidence:Math.round(confidenceTotal/confidenceCount),dataPages:pages};
 }
 async function ocrToWorkbook(file,language){
  const worker=await makeOcrWorker(language);
@@ -168,6 +168,40 @@ async function pdfToWorkbook(doc,file,language,scale,pageIndexes){
  return workbookFromOcr(pages,file,language);
 }
 
+function saveOcrPreviewPage(){
+ if(!pendingOcr)return;
+ const table=$("#ocr-preview-table");if(!table)return;
+ const page=pendingOcr.pages.find(p=>p.page===previewPage);if(!page)return;
+ const trs=[...table.querySelectorAll("tbody tr")];
+ trs.forEach((tr,r)=>{const cells=[...tr.querySelectorAll("td")];page.rows[r]=Array.from({length:page.cols},(_,c)=>cells[c]?.textContent??"");});
+}
+function renderOcrPreviewPage(){
+ if(!pendingOcr)return;
+ const pageNo=Number($("#ocr-preview-page").value),page=pendingOcr.pages.find(p=>p.page===pageNo),table=$("#ocr-preview-table");previewPage=pageNo;
+ table.replaceChildren();
+ const thead=document.createElement("thead"),head=document.createElement("tr");
+ for(let c=0;c<(page?.cols||1);c++){const th=document.createElement("th");th.textContent="Kolom "+(c+1);head.append(th);}
+ thead.append(head);table.append(thead);
+ const tbody=document.createElement("tbody");
+ (page?.rows||[]).forEach((row,r)=>{const tr=document.createElement("tr");for(let c=0;c<(page?.cols||1);c++){const td=document.createElement("td");td.contentEditable="true";td.spellcheck=false;td.dataset.row=r;td.dataset.col=c;td.textContent=row[c]||"";tr.append(td);}tbody.append(tr);});
+ table.append(tbody);
+ $("#ocr-preview-page-info").textContent=page?(page.rows.length+" baris · "+page.cols+" kolom · keyakinan OCR "+page.confidence+"%"):"Halaman kosong atau tidak ada teks terdeteksi.";
+}
+function showOcrPreview(result,file,language){
+ pendingOcr={pages:result.dataPages,file,language,tool:activeTool};previewPage=result.dataPages[0]?.page||0;
+ $("#ocr-preview-page").replaceChildren();
+ result.dataPages.forEach(p=>{const option=document.createElement("option");option.value=String(p.page);option.textContent="Halaman "+p.page;$("#ocr-preview-page").append(option);});
+ $("#ocr-preview").hidden=false;$("#drop-zone").hidden=true;$("#file-list").hidden=true;optionsRow.hidden=true;customOptions.hidden=true;processingNote.hidden=true;$("#progress-wrap").hidden=true;processButton.hidden=true;$("#cancel-button").textContent="Tutup";
+ renderOcrPreviewPage();say("Hasil siap ditinjau. Klik sel untuk mengedit teks atau angka sebelum ekspor.",true);
+}
+function exportOcrPreview(){
+ if(!pendingOcr)return;
+ saveOcrPreviewPage();
+ const result=workbookFromOcr(pendingOcr.pages,pendingOcr.file,pendingOcr.language);
+ const name=pendingOcr.tool==="pdf-xlsx"?pendingOcr.file.name.replace(/\.pdf$/i,"")+"_hasil-ocr.xlsx":pendingOcr.file.name.replace(/\.(jpe?g)$/i,"")+"_hasil-ocr.xlsx";
+ XLSX.writeFile(result.wb,name);
+ say("Excel berhasil dibuat dari "+result.pages+" halaman dan "+result.rows+" baris. Periksa kembali angka serta format hasil.",true);
+}
 async function doRun(){
 if(busy||!selectedFiles.length)return;busy=true;processButton.disabled=true;$("#progress-wrap").hidden=false;$("#progress-bar").style.width="4%";$("#progress-text").textContent="Menyiapkan…";say("");
 const f=selectedFiles[0];
@@ -188,8 +222,8 @@ else if(activeTool==="compress"){const doc=await pdfjs(f);if(doc.numPages>250)th
 else if(activeTool==="docx-txt"){const res=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});download(res.value,f.name.replace(/\.docx$/i,"")+".txt","text/plain;charset=utf-8");say("Teks berhasil diekstrak. Tata letak dan gambar tidak disertakan.",true);}
 else if(activeTool==="docx-html"){const res=await mammoth.convertToHtml({arrayBuffer:await f.arrayBuffer()});const doc='<!doctype html><html lang="id"><meta charset="utf-8"><body>'+res.value+'</body></html>';download(doc,f.name.replace(/\.docx$/i,"")+".html","text/html;charset=utf-8");say("HTML berhasil dibuat. Tata letak kompleks mungkin berubah.",true);}
 else if(activeTool==="txt-docx"){const text=await f.text();download(await docxZip(text),f.name.replace(/\.txt$/i,"")+".docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document");say("Dokumen DOCX berhasil dibuat dari teks biasa.",true);}
-else if(activeTool==="jpg-xlsx"){const lang=$("#ocr-language").value;$("#progress-text").textContent="Memuat mesin OCR…";const out=await ocrToWorkbook(f,lang);XLSX.writeFile(out.wb,f.name.replace(/\.(jpe?g)$/i,"")+"_hasil-ocr.xlsx");say("Selesai: "+out.rows+" baris, hingga "+out.cols+" kolom. Keyakinan OCR "+out.confidence+"%. Periksa kembali hasil sebelum digunakan.",true);}
-else if(activeTool==="pdf-xlsx"){const lang=$("#ocr-language").value,scale=+$("#pdf-ocr-scale").value,doc=await pdfjs(f);if(doc.numPages>100)throw Error("PDF OCR dibatasi maksimal 100 halaman per dokumen. Pilih rentang halaman yang lebih kecil.");const ix=rangeInput.value.trim()?ranges(rangeInput.value,doc.numPages):Array.from({length:doc.numPages},(_,i)=>i);if(ix.length>20)throw Error("Maksimal 20 halaman OCR per proses agar browser tidak kehabisan memori. Pilih rentang halaman lebih kecil.");$("#progress-text").textContent="Menyiapkan mesin OCR…";const out=await pdfToWorkbook(doc,f,lang,scale,ix);XLSX.writeFile(out.wb,f.name.replace(/\.pdf$/i,"")+"_hasil-ocr.xlsx");say("Selesai: "+out.pages+" halaman, "+out.rows+" baris terdeteksi. Keyakinan rata-rata "+out.confidence+"%. Periksa kembali tabel sebelum digunakan.",true);}
+else if(activeTool==="jpg-xlsx"){const lang=$("#ocr-language").value;$("#progress-text").textContent="Memuat mesin OCR…";const out=await ocrToWorkbook(f,lang);showOcrPreview(out,f,lang);}
+else if(activeTool==="pdf-xlsx"){const lang=$("#ocr-language").value,scale=+$("#pdf-ocr-scale").value,doc=await pdfjs(f);if(doc.numPages>100)throw Error("PDF OCR dibatasi maksimal 100 halaman per dokumen. Pilih rentang halaman yang lebih kecil.");const ix=rangeInput.value.trim()?ranges(rangeInput.value,doc.numPages):Array.from({length:doc.numPages},(_,i)=>i);if(ix.length>20)throw Error("Maksimal 20 halaman OCR per proses agar browser tidak kehabisan memori. Pilih rentang halaman lebih kecil.");$("#progress-text").textContent="Menyiapkan mesin OCR…";const out=await pdfToWorkbook(doc,f,lang,scale,ix);showOcrPreview(out,f,lang);}
  else if(activeTool==="xlsx-csv"||activeTool==="xlsx-json"){const wb=sheetBookFile===f&&sheetBook?sheetBook:XLSX.read(await f.arrayBuffer(),{type:"array",cellStyles:false,bookVBA:false}),name=$("#sheet-name").value||wb.SheetNames[0],ws=wb.Sheets[name];if(!ws)throw Error("Sheet tidak ditemukan.");if(activeTool==="xlsx-csv")download(XLSX.utils.sheet_to_csv(ws),name+".csv","text/csv;charset=utf-8");else download(JSON.stringify(XLSX.utils.sheet_to_json(ws,{defval:null}),null,2),name+".json","application/json");say("Sheet "+name+" berhasil diekspor.",true);}
 else if(activeTool==="csv-xlsx"){const wb=XLSX.read(await f.arrayBuffer(),{type:"string"});XLSX.writeFile(wb,f.name.replace(/\.(csv|txt)$/i,"")+".xlsx");say("Workbook Excel berhasil dibuat.",true);}
 else if(activeTool==="xlsx-merge"){const out=XLSX.utils.book_new();for(let i=0;i<selectedFiles.length;i++){await yieldUI();const wb=XLSX.read(await selectedFiles[i].arrayBuffer(),{type:"array",cellStyles:false,bookVBA:false});wb.SheetNames.forEach((n,j)=>{let name=(selectedFiles[i].name.replace(/\.[^.]+$/,"")+"_"+n).slice(0,31),base=name,k=1;while(out.SheetNames.includes(name))name=(base.slice(0,27)+"_"+k++).slice(0,31);XLSX.utils.book_append_sheet(out,XLSX.utils.aoa_to_sheet(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true})),name);});}XLSX.writeFile(out,"merged-workbooks.xlsx");say("Workbook digabungkan menjadi "+out.SheetNames.length+" sheet.",true);}
@@ -202,6 +236,7 @@ finally{busy=false;processButton.disabled=selectedFiles.length<(defs[activeTool]
 }
 document.querySelectorAll(".tool-card").forEach(b=>b.addEventListener("click",()=>openTool(b.dataset.tool)));
 document.querySelectorAll(".category").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".category").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".tool-card").forEach(x=>x.hidden=b.dataset.category!=="all"&&x.dataset.category!==b.dataset.category);}));
+$("#ocr-preview-page").addEventListener("change",()=>{saveOcrPreviewPage();renderOcrPreviewPage();});$("#ocr-preview-export").addEventListener("click",exportOcrPreview);
 $("#close-modal").onclick=closeTool;$("#cancel-button").onclick=closeTool;modal.addEventListener("click",e=>{if(e.target===modal)closeTool();});input.addEventListener("change",e=>addFiles(e.target.files));
 const drop=$("#drop-zone");drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("dragover");});drop.addEventListener("dragleave",()=>drop.classList.remove("dragover"));drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("dragover");addFiles(e.dataTransfer.files);});
 processButton.addEventListener("click",doRun);document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden)closeTool();});

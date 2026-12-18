@@ -101,6 +101,12 @@
       <p class="processing-note" id="processing-note" hidden></p>
       <div class="progress-wrap" id="progress-wrap" hidden><div class="progress-track"><span id="progress-bar"></span></div><span id="progress-text">Memproses file…</span></div>
       <div class="modal-message" id="modal-message" role="status"></div>
+      <section class="ocr-preview" id="ocr-preview" hidden aria-label="Pratinjau hasil OCR">
+        <div class="ocr-preview-head"><div><strong>Periksa & edit hasil</strong><small>Pilih halaman, lalu klik sel untuk memperbaiki teks atau angka.</small></div><label for="ocr-preview-page">Sheet / halaman</label><select id="ocr-preview-page"></select></div>
+        <p class="ocr-preview-info" id="ocr-preview-page-info"></p>
+        <div class="ocr-preview-table-wrap"><table class="ocr-preview-table" id="ocr-preview-table"></table></div>
+        <div class="ocr-preview-foot"><span>Perubahan pada sel akan dimasukkan ke file Excel.</span><button class="primary-button" id="ocr-preview-export" type="button">Unduh Excel <span>↓</span></button></div>
+      </section>
       <div class="modal-actions"><button class="secondary-button" id="cancel-button">Batal</button><button class="primary-button" id="process-button" disabled>Proses file <span>→</span></button></div>
     </section>
   </div>

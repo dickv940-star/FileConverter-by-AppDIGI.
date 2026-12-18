@@ -102,3 +102,10 @@ Libraries load from public CDNs; an internet connection is required to load them
 - OCR berjalan lokal di browser. Mesin OCR dan model bahasa diunduh dari CDN saat pertama digunakan.
 - OCR tidak menjamin rekonstruksi tabel sempurna. Garis/border, merged cells, formula, warna, format angka, tabel bertingkat, dan layout kompleks tidak dipulihkan. Periksa angka, tanggal, nominal, dan hasil kolom sebelum dipakai.
 - PDF terenkripsi atau dokumen yang sangat kompleks mungkin gagal. Batas PDF OCR: 40 MB dan maksimal 20 halaman per proses; ukuran render juga mengikuti batas aman canvas browser.
+
+
+### Pratinjau dan koreksi OCR sebelum ekspor
+- Hasil PDF/JPG/JPEG ke Excel kini ditampilkan sebagai tabel pratinjau sebelum file diunduh.
+- Pengguna dapat berpindah antarhalaman/sheet dan mengedit teks atau angka langsung pada sel.
+- Tombol **Unduh Excel** menyusun workbook dari isi tabel yang sudah dikoreksi. Sheet ringkasan OCR tetap disertakan.
+- Koreksi manual membantu mengatasi salah baca OCR, tetapi tidak merekonstruksi format visual, rumus, border, atau struktur tabel kompleks dari dokumen sumber.
