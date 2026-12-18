@@ -172,3 +172,12 @@ Fitur berikut tersedia pada antarmuka dan diproses lokal di browser:
 - GitHub Actions runs lightweight maintenance checks on pushes, pull requests, and a weekly schedule. These checks validate JavaScript syntax and local HTML asset references; they do not replace real browser and document-conversion tests.
 - Document conversion remains browser-local. No document-processing backend or paid API is introduced by this hosting setup.
 - The hosting plan is configured for the free tier. Monitor usage and current provider limits; no provider can guarantee millions of simultaneous users without measured load tests and capacity planning.
+
+
+## Zero-cost, cache, privacy and advertising safeguards
+
+- **Rp0-only policy:** hosting, maintenance checks, and dependency maintenance are configured for free tiers. No paid API, paid worker, paid fallback, or automatic upgrade is part of this project. Review provider usage and billing settings; do not enable paid services or billing-based fallbacks.
+- **Cache freshness:** Cloudflare Pages reads `_headers` to require revalidation for static files and prevent browsers retaining stale HTML. A new Pages deployment publishes the new asset version; this does not guarantee every intermediary cache is purged instantly.
+- **Automated maintenance:** GitHub Actions validates JavaScript syntax, required policy pages, cache headers, and local asset links on pushes, pull requests, and weekly. Dependabot checks GitHub Actions dependencies weekly and proposes updates as pull requests; it does not silently change production code.
+- **Advertising readiness:** About, Privacy, Terms, and Contact pages are linked from the site. The current app does not install ad code. If ads are added later, keep them distinguishable from tools/download controls, do not encourage clicks, do not obstruct content, disclose ad/third-party cookies, and implement required consent controls for applicable regions before enabling ads.
+- These checks are technical safeguards, not a guarantee of AdSense approval. Review live-site content usefulness/originality, navigation, rights/licensing, and current Google Publisher Policies before applying.

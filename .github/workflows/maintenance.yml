@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: fileconverter-maintenance-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality-checks:
     runs-on: ubuntu-latest
@@ -23,17 +27,30 @@ jobs:
           node-version: 22
       - name: Validate JavaScript syntax
         run: node --check app.js
+      - name: Validate policy pages and cache rules
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          required = ["index.html", "about.html", "privacy.html", "terms.html", "contact.html", "_headers"]
+          missing = [name for name in required if not Path(name).is_file()]
+          if missing:
+              raise SystemExit("Missing required files: " + ", ".join(missing))
+          headers = Path("_headers").read_text(encoding="utf-8")
+          if "max-age=0" not in headers or "no-store" not in headers:
+              raise SystemExit("Cache policy must force revalidation and prevent stale HTML.")
+          print("Policy pages and cache-control rules are present.")
+          PY
       - name: Validate HTML and local assets
         run: |
           python - <<'PY'
           from html.parser import HTMLParser
           from pathlib import Path
           import sys
-
+          pages = [Path(p) for p in ("index.html", "about.html", "privacy.html", "terms.html", "contact.html")]
           class Validator(HTMLParser):
-              def __init__(self):
+              def __init__(self, page):
                   super().__init__(convert_charrefs=True)
-                  self.errors = []
+                  self.page, self.errors = page, []
               def handle_starttag(self, tag, attrs):
                   attrs = dict(attrs)
                   for key in ("src", "href"):
@@ -41,14 +58,16 @@ jobs:
                       if not value or value.startswith(("http://", "https://", "//", "#", "data:", "mailto:", "javascript:")):
                           continue
                       target = value.split("?", 1)[0].split("#", 1)[0]
-                      if target and not Path(target).exists():
-                          self.errors.append(f"Missing local asset: {value}")
-
-          parser = Validator()
-          parser.feed(Path("index.html").read_text(encoding="utf-8"))
-          parser.close()
-          if parser.errors:
-              print("\\n".join(parser.errors))
+                      if target and not (self.page.parent / target).exists():
+                          self.errors.append(f"{self.page}: missing local asset: {value}")
+          errors = []
+          for page in pages:
+              parser = Validator(page)
+              parser.feed(page.read_text(encoding="utf-8"))
+              parser.close()
+              errors.extend(parser.errors)
+          if errors:
+              print("\n".join(errors))
               sys.exit(1)
-          print("HTML parsed; local assets resolved.")
+          print(f"Validated {len(pages)} HTML pages and local assets.")
           PY
