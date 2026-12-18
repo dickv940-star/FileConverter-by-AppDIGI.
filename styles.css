@@ -6,3 +6,5 @@
 .processing-note{margin:10px 0 0;padding:11px 12px;border-radius:8px;background:#fff8e9;color:#8c6b2e;font-size:10px;line-height:1.65}
 .tool-card[hidden]{display:none}
 @media(max-width:650px){.custom-options{grid-template-columns:1fr}.custom-options label{margin-top:4px}}
+
+.tool-sidebar{max-height:470px;overflow:auto}.tool-card[hidden]{display:none}.file-badge{min-width:29px;padding:0 3px}@media(max-width:650px){.tool-sidebar{max-height:none;flex-direction:row;overflow-x:auto}.category{flex-shrink:0}.tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
