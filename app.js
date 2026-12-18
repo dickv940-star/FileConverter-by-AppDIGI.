@@ -15,7 +15,7 @@ info:{title:"Info PDF",desc:"Periksa jumlah halaman dan ukuran dokumen.",accept:
 "pdf-images":{title:"PDF ke JPG / PNG",desc:"Ekspor halaman PDF menjadi gambar dalam ZIP.",accept:".pdf",range:true,custom:"pdfimages",group:"PDF"},
 compress:{title:"Kompres PDF",desc:"Optimalkan struktur PDF tanpa menurunkan resolusi halaman.",accept:".pdf",custom:"compress",group:"PDF"},
 repair:{title:"Perbaiki PDF",desc:"Coba pulihkan struktur PDF yang rusak agar dapat dibuka kembali.",accept:".pdf",custom:"repair",group:"PDF"},
-"pdf-ocr":{title:"OCR PDF",desc:"Tambahkan lapisan teks yang dapat dicari pada PDF hasil scan.",accept:".pdf",custom:"searchablepdf",group:"PDF"},
+"pdf-ocr":{title:"OCR PDF",desc:"Tambahkan lapisan teks yang dapat dicari pada PDF hasil scan.",accept:".pdf",range:true,custom:"searchablepdf",group:"PDF"},
 "docx-txt":{title:"Word ke TXT",desc:"Ekstrak teks dari dokumen Word DOCX.",accept:".docx",group:"Word"},
 "docx-html":{title:"Word ke HTML",desc:"Konversi isi DOCX menjadi HTML sederhana.",accept:".docx",group:"Word"},
 "txt-docx":{title:"TXT ke Word",desc:"Buat dokumen DOCX dari file teks UTF-8.",accept:".txt",group:"Word"},
