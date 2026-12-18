@@ -124,3 +124,12 @@ Libraries load from public CDNs; an internet connection is required to load them
 - **WebP ke JPEG** menggunakan browser Canvas dengan kualitas JPEG maksimum (quality 1), mempertahankan dimensi piksel sumber. Area transparan WebP diisi putih karena JPEG tidak mendukung transparansi.
 - Kedua fitur dibatasi mengikuti batas file gambar dan perangkat/browser. JPEG tetap merupakan format lossy; kualitas maksimum mengurangi penurunan tambahan, tetapi tidak mengembalikan detail yang tidak ada pada sumber.
 - HEIC memerlukan library codec yang dimuat dari CDN; koneksi internet diperlukan saat pertama kali membuka aplikasi.
+
+
+## Fitur PDF: Compress, Repair, dan OCR
+
+- **Compress PDF** menyimpan ulang struktur PDF dengan object streams tanpa merasterisasi halaman, menurunkan resolusi, atau mengubah gambar menjadi JPEG. Hasil ukuran dapat berkurang, tetap, atau bertambah; aplikasi menampilkan perbandingan ukuran.
+- **Repair PDF** mencoba memuat PDF dengan parser toleran terhadap objek tidak valid, menyimpan ulang dokumen yang berhasil dibaca, lalu memvalidasi file hasil. File terenkripsi, terpotong, atau rusak berat mungkin tidak dapat dipulihkan. Ini bukan layanan pemulihan data forensik.
+- **OCR PDF** menambahkan lapisan teks tak terlihat pada halaman scan, sehingga tampilan halaman tetap dipertahankan sementara teks dapat dicari dan disalin. Halaman yang sudah memiliki lapisan teks dilewati. Bahasa Indonesia/Inggris tersedia; maksimal 20 halaman per proses.
+- OCR memakai Tesseract.js di browser dan PDF.js untuk merender halaman. Hasil OCR dapat salah mengenali karakter/angka dan perlu diperiksa.
+- Semua pemrosesan berlangsung lokal di browser. Resolusi OCR, batas halaman, memori perangkat, serta dukungan font standar PDF membatasi hasil; teks dengan karakter di luar encoding font standar dapat dilewati.
