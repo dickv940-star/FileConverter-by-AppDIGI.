@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="description" content="File Converter by AppDIGI — alat pengolah PDF dan file gratis, praktis, dan privat.">
+  <title>File Converter by AppDIGI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="File Converter home">
+      <span class="brand-mark">F</span><span>File<span class="brand-light">Converter</span><small>by AppDIGI</small></span>
+    </a>
+    <nav class="nav-links"><a href="#tools">Semua tools</a><a href="#how">Cara kerja</a><span class="privacy-pill"><i></i> Pemrosesan privat</span></nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-dot"></span> WORK SMARTER WITH YOUR FILES</div>
+        <h1>Semua urusan file,<br><span>jadi lebih mudah.</span></h1>
+        <p>Gabungkan, pisahkan, dan ubah file langsung dari browser. Sederhana, cepat, dan dokumen tetap berada di perangkat Anda.</p>
+        <a class="primary-link" href="#tools">Jelajahi tools <span>↗</span></a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orb orb-one"></div><div class="orb orb-two"></div>
+        <div class="file-stack back"><span>DOCX</span><b>▤</b></div>
+        <div class="file-stack middle"><span>JPG</span><b>▧</b></div>
+        <div class="file-stack front"><span>PDF</span><b>PDF</b><small>YOUR FILES<br>YOUR CONTROL</small></div>
+        <div class="float-chip chip-lock">⌑ <span>Privat & aman</span></div>
+        <div class="float-chip chip-spark">✳ <span>Tanpa daftar akun</span></div>
+      </div>
+    </section>
+
+    <section class="workspace" id="tools">
+      <div class="section-heading"><div><span class="section-kicker">RUANG KERJA</span><h2>Apa yang ingin Anda lakukan?</h2></div><span class="tool-count">PDF TOOLS <b>01 — 06</b></span></div>
+      <div class="tool-layout">
+        <aside class="tool-sidebar">
+          <button class="category active" data-category="all"><span>▦</span> Semua tools</button>
+          <button class="category" data-category="organize"><span>▤</span> Atur PDF</button>
+          <button class="category" data-category="convert"><span>⇄</span> Konversi</button>
+          <button class="category" data-category="edit"><span>✎</span> Edit PDF</button>
+        </aside>
+        <div class="tool-content">
+          <div class="tool-grid">
+            <button class="tool-card" data-tool="merge" data-category="organize"><span class="tool-icon purple">▤</span><span class="tool-name">Gabungkan PDF</span><span class="tool-desc">Satukan beberapa PDF menjadi satu file.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="split" data-category="organize"><span class="tool-icon coral">⫶</span><span class="tool-name">Pisahkan PDF</span><span class="tool-desc">Ambil halaman tertentu menjadi file baru.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="images" data-category="convert"><span class="tool-icon green">▧</span><span class="tool-name">Gambar ke PDF</span><span class="tool-desc">Ubah JPG dan PNG menjadi dokumen PDF.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="rotate" data-category="edit"><span class="tool-icon blue">⟳</span><span class="tool-name">Putar PDF</span><span class="tool-desc">Putar semua halaman dalam dokumen.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="extract" data-category="organize"><span class="tool-icon amber">▣</span><span class="tool-name">Ekstrak halaman</span><span class="tool-desc">Simpan halaman pilihan sebagai PDF baru.</span><span class="tool-arrow">↗</span></button>
+            <button class="tool-card" data-tool="info" data-category="edit"><span class="tool-icon slate">ⓘ</span><span class="tool-name">Info PDF</span><span class="tool-desc">Periksa jumlah halaman dan ukuran file.</span><span class="tool-arrow">↗</span></button>
+          </div>
+          <div class="coming-note"><span>✦</span><span><b>Terus berkembang.</b> Tools kompresi, Office, OCR, dan editor lanjutan akan ditambahkan setelah fondasi stabil.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="how-section" id="how"><div class="how-intro"><span class="section-kicker">DIBUAT UNTUK KEMUDAHAN</span><h2>File Anda.<br>Kontrol tetap di tangan Anda.</h2></div><div class="benefits"><article><span>01</span><h3>Proses di browser</h3><p>Operasi PDF dasar dilakukan langsung di perangkat. File tidak perlu dikirim ke server.</p></article><article><span>02</span><h3>Alur yang sederhana</h3><p>Pilih tool, masukkan file, atur opsi, lalu unduh hasilnya.</p></article><article><span>03</span><h3>Gratis digunakan</h3><p>Tanpa akun dan tanpa biaya untuk fitur yang tersedia di aplikasi ini.</p></article></div></section>
+  </main>
+
+  <footer><a class="brand footer-brand" href="./"><span class="brand-mark">F</span><span>File<span class="brand-light">Converter</span><small>by AppDIGI</small></span></a><span>© 2026 AppDIGI · Built for better workflows.</span><span class="footer-status"><i></i> Browser-based processing</span></footer>
+
+  <div class="modal-backdrop" id="tool-modal" hidden>
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head"><div><span class="section-kicker" id="modal-kicker">PDF WORKSPACE</span><h2 id="modal-title">Gabungkan PDF</h2></div><button class="icon-button" id="close-modal" aria-label="Tutup">×</button></div>
+      <p class="modal-description" id="modal-description">Pilih dua atau lebih file PDF untuk digabungkan.</p>
+      <label class="drop-zone" id="drop-zone"><input id="file-input" type="file" multiple accept=".pdf,application/pdf" hidden><span class="upload-symbol">↑</span><b>Tarik file ke sini</b><span>atau <u>pilih dari perangkat</u></span><small id="accepted-types">PDF · Maksimum mengikuti memori perangkat</small></label>
+      <div class="file-list" id="file-list"></div>
+      <div class="options-row" id="options-row"><label for="page-range">Rentang halaman</label><input id="page-range" type="text" placeholder="Contoh: 1-3, 5, 8-10"><span>Gunakan koma untuk beberapa rentang.</span></div>
+      <div class="progress-wrap" id="progress-wrap" hidden><div class="progress-track"><span id="progress-bar"></span></div><span id="progress-text">Memproses file…</span></div>
+      <div class="modal-message" id="modal-message" role="status"></div>
+      <div class="modal-actions"><button class="secondary-button" id="cancel-button">Batal</button><button class="primary-button" id="process-button" disabled>Proses file <span>→</span></button></div>
+    </section>
+  </div>
+</body>
+</html>
